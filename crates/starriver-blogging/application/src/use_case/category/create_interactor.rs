@@ -1,4 +1,5 @@
 use starriver_blogging_domain::category::entity::Category;
+use starriver_blogging_domain::category::value_object::CategoryName;
 use starriver_shared_base::authentication::principal::DefaultUser;
 use starriver_shared_base::cache::Cache;
 use starriver_shared_base::db::Connection;
@@ -31,7 +32,8 @@ where
             category_name = %name,
             "creating category"
         );
-        let category = Category::new(name)?;
+        let name = CategoryName::new(&name)?;
+        let category = Category::new(name);
         let created = self.repo.insert(&self.conn, category).await?;
         // 插入成功后，缓存需要失效
         self.cache.invalidate_all();

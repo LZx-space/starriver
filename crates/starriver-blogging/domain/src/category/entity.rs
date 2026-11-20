@@ -1,46 +1,30 @@
-use ammonia::clean;
 use derive_getters::{Dissolve, Getters};
 use serde::Serialize;
 use uuid::Uuid;
 
-use crate::shared_error::DomainError;
+use crate::category::value_object::CategoryName;
 
 #[derive(Clone, Debug, Getters, Dissolve, PartialEq, Eq, Serialize)]
 #[dissolve(rename = "into_parts")]
 pub struct Category {
     id: Uuid,
-    name: String,
+    name: CategoryName,
 }
 
 impl Category {
-    const MAX_LENGTH: usize = 10; // same with table ddl
-
-    pub fn new(name: String) -> Result<Self, DomainError> {
-        validate_name(&name)?;
-        Ok(Self {
+    pub fn new(name: CategoryName) -> Self {
+        Self {
             id: Uuid::now_v7(),
             name,
-        })
+        }
     }
 
     pub fn from_persisted(id: Uuid, name: String) -> Self {
+        let name = CategoryName::from_persisted(name);
         Self { id, name }
     }
 
-    pub fn update(&mut self, name: String) -> Result<(), DomainError> {
-        validate_name(&name)?;
+    pub fn update(&mut self, name: CategoryName) {
         self.name = name;
-        Ok(())
     }
-}
-
-fn validate_name(name: &str) -> Result<(), DomainError> {
-    if name.is_empty() {
-        return Err(DomainError::PostCategoryIsNone);
-    }
-    let name = clean(name);
-    if name.chars().count() > Category::MAX_LENGTH {
-        return Err(DomainError::PostCategoryTooLong(name));
-    }
-    Ok(())
 }

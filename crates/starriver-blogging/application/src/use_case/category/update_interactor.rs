@@ -1,4 +1,5 @@
 use starriver_blogging_domain::category::entity::Category;
+use starriver_blogging_domain::category::value_object::CategoryName;
 use starriver_shared_base::cache::{Cache, Invalidator};
 use starriver_shared_base::db::Connection;
 use starriver_shared_base::{authentication::principal::DefaultUser, db::Revision};
@@ -54,13 +55,14 @@ where
             category_id = %id,
             "updating category"
         );
+        let name = CategoryName::new(&name)?;
 
         let category = self.repo.find_by_id(&self.conn, id).await?;
         let Some(mut category) = category else {
             return Err(CtxError::NotFound(format!("Category [{}] not found", id)));
         };
         let original = category.clone();
-        category.update(name)?;
+        category.update(name);
         let updated = self
             .repo
             .update(&self.conn, Revision::new(original, category))

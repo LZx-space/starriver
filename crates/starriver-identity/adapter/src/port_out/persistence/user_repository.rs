@@ -22,6 +22,7 @@ use starriver_shared_infra::error_mapping::db_2_repo_error;
 use time::OffsetDateTime;
 
 use crate::port_out::persistence::po::user_po;
+use crate::port_out::persistence::po::user_po::AccountStatusDb;
 use crate::port_out::persistence::po::user_po::ActiveModel;
 use crate::port_out::persistence::po::user_po::Column;
 use crate::port_out::persistence::po::user_po::Entity;
@@ -125,7 +126,9 @@ where
     }
 
     async fn delete(&self, conn: &T, user_id: uuid::Uuid) -> Result<bool, RepositoryError> {
-        Entity::delete_by_id(user_id)
+        Entity::update_many()
+            .col_expr(Column::Status, Expr::value(AccountStatusDb::Deleted))
+            .filter(Column::Id.eq(user_id))
             .exec(conn)
             .await
             .map(|e| e.rows_affected > 0)

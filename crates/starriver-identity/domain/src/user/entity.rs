@@ -225,7 +225,7 @@ impl User {
 }
 /////////////////////////////////////////////////////////////////////////////////////
 
-pub enum UnAuthenticatableKind {
+pub(crate) enum UnAuthenticatableKind {
     Disabled,
     Deleted,
     Locked,

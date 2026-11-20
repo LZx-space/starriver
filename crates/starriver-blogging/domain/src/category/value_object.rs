@@ -10,6 +10,7 @@ impl CategoryName {
     pub fn new(name: &str) -> Result<Self, DomainError> {
         const MAX_LENGTH: usize = 10; // same with table ddl
 
+        let name = name.trim();
         if name.is_empty() {
             return Err(DomainError::PostCategoryIsNone);
         }

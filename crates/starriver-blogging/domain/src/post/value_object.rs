@@ -34,7 +34,11 @@ pub struct Title(pub(crate) String);
 impl Title {
     pub fn new(value: String) -> Result<Self, DomainError> {
         const MAX_LENGTH: usize = 50; // same with table ddl
-        let value = clean(&value);
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(DomainError::PostTitleIsEmpty);
+        }
+        let value = clean(value);
         if value.chars().count() > MAX_LENGTH {
             return Err(DomainError::PostTitleTooLong(value));
         }
@@ -62,7 +66,11 @@ pub struct Content(pub(crate) String);
 impl Content {
     pub fn new(value: String) -> Result<Self, DomainError> {
         const MAX_LENGTH: usize = 50000;
-        let value = clean(&value);
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(DomainError::PostContentIsEmpty);
+        }
+        let value = clean(value);
         if value.chars().count() > MAX_LENGTH {
             return Err(DomainError::PostContentTooLong(value));
         }

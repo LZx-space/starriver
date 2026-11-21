@@ -33,7 +33,7 @@ pub struct AttachmentInteractor<Conn, R, FC, FWF, ULR> {
 impl<Conn, R, FC, FWF, ULR> AttachmentInteractor<Conn, R, FC, FWF, ULR>
 where
     Conn: Connection,
-    R: AttachmentRepository<Conn> + AttachmentRepository<<Conn as Connection>::Transaction>,
+    R: AttachmentRepository<Conn::Transaction>,
     FC: FileTypeChecker,
     FWF: FileWriterFactory,
     ULR: UploadLocationResolver,

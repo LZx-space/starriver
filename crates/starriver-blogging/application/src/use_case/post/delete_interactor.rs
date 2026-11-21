@@ -23,7 +23,7 @@ pub struct DeleteInteractor<Conn, PR, PC, IC> {
 impl<Conn, PR, PC, IC> DeleteInteractor<Conn, PR, PC, IC>
 where
     Conn: Connection,
-    PR: PostRepository<Conn> + PostRepository<<Conn as Connection>::Transaction>,
+    PR: PostRepository<Conn::Transaction>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
     IC: Cache<Uuid, Option<PostDetailDto>>,
 {

@@ -35,8 +35,8 @@ impl<Conn, Q, PR, CR, PC> CreateInteractor<Conn, Q, PR, CR, PC>
 where
     Conn: Connection,
     Q: PostQuery<Conn>,
-    PR: PostRepository<Conn> + PostRepository<<Conn as Connection>::Transaction>,
-    CR: CategoryRepository<Conn> + CategoryRepository<<Conn as Connection>::Transaction>,
+    PR: PostRepository<Conn::Transaction>,
+    CR: CategoryRepository<Conn>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
 {
     /// 新建

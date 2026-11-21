@@ -32,8 +32,8 @@ pub struct UpdateInteractor<Conn, PR, CR, PC, IC> {
 impl<Conn, PR, CR, PC, IC> UpdateInteractor<Conn, PR, CR, PC, IC>
 where
     Conn: Connection,
-    PR: PostRepository<Conn> + PostRepository<<Conn as Connection>::Transaction>,
-    CR: CategoryRepository<Conn> + CategoryRepository<<Conn as Connection>::Transaction>,
+    PR: PostRepository<Conn::Transaction>,
+    CR: CategoryRepository<Conn>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
     IC: Cache<Uuid, Option<PostDetailDto>>,
 {

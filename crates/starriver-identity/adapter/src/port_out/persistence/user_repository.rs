@@ -136,10 +136,6 @@ where
     }
 
     async fn update(&self, conn: &T, user: Revision<User>) -> Result<User, RepositoryError> {
-        if !user.is_changed() {
-            return Ok(user.into_original());
-        }
-
         let (original, modified) = user.into_parts();
         let (user_id, username, password, email, status, login_attempt_state, ..) =
             original.into_parts();

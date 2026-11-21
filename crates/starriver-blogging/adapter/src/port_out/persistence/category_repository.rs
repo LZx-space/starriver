@@ -56,10 +56,6 @@ where
         conn: &T,
         category: Revision<Category>,
     ) -> Result<Category, RepositoryError> {
-        if !category.is_changed() {
-            return Ok(category.into_original());
-        }
-
         let (id, name) = category.into_modified().into_parts();
         ActiveModel {
             id: Unchanged(id),

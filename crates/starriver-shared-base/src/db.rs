@@ -21,7 +21,7 @@ pub trait Transaction: Executor {
 
 //////////////////////////////////////////////////////////////////////////////////////
 
-pub struct Revision<T: Clone + PartialEq> {
+pub struct Revision<T: Clone> {
     /// 变更前（原始、旧版本）
     original: T,
     /// 变更后（当前、新版本）
@@ -30,14 +30,10 @@ pub struct Revision<T: Clone + PartialEq> {
 
 impl<T> Revision<T>
 where
-    T: Clone + PartialEq,
+    T: Clone,
 {
     pub fn new(original: T, modified: T) -> Self {
         Self { original, modified }
-    }
-
-    pub fn is_changed(&self) -> bool {
-        self.original != self.modified
     }
 
     pub fn into_original(self) -> T {

@@ -4,7 +4,7 @@ use uuid::Uuid;
 
 use crate::category::value_object::CategoryName;
 
-#[derive(Clone, Debug, Getters, Dissolve, PartialEq, Eq, Serialize)]
+#[derive(Clone, Debug, Getters, Dissolve, Serialize)]
 #[dissolve(rename = "into_parts")]
 pub struct Category {
     id: Uuid,

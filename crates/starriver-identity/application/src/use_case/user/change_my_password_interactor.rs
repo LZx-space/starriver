@@ -8,10 +8,7 @@ use starriver_identity_domain::{
         value_object::{RawPassword, Username},
     },
 };
-use starriver_shared_base::{
-    db::{Connection, Revision},
-    error::RepositoryError,
-};
+use starriver_shared_base::db::{Connection, Revision};
 use time::OffsetDateTime;
 use tracing::warn;
 
@@ -77,7 +74,10 @@ where
             .user_repo
             .find_by_username(&self.conn, username)
             .await?
-            .ok_or(RepositoryError::NotFound("User not found".to_string()))?;
+            .ok_or(CtxError::NotFound(format!(
+                "User [{}] not found",
+                username.as_str()
+            )))?;
 
         let original = user.clone();
         let result = user.change_my_password(

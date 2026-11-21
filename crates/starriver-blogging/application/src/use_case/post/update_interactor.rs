@@ -83,23 +83,23 @@ where
         })?;
         let result = async {
             // 读-改-写必须留在同一事务内
-            let post = self.post_repo.find_by_id(&tx, id).await?;
-            let Some(mut found) = post else {
-                return Err(CtxError::NotFound(format!("Post [{}] not found", id)));
-            };
-
-            let original = found.clone();
+            let mut post = self
+                .post_repo
+                .find_by_id(&tx, id)
+                .await?
+                .ok_or_else(|| CtxError::NotFound(format!("Post [{}] not found", id)))?;
+            let original = post.clone();
 
             let title = Title::new(cmd.title)?;
             let content = Content::new(cmd.content)?;
-            found.update(title, content, cmd.category_id, cmd.attachments);
+            post.update(title, content, cmd.category_id, cmd.attachments);
             if !cmd.publish {
-                found.draft();
+                post.draft();
             } else {
-                found.publish(OffsetDateTime::now_utc)?;
+                post.publish(OffsetDateTime::now_utc)?;
             }
             self.post_repo
-                .update(&tx, Revision::new(original, found))
+                .update(&tx, Revision::new(original, post))
                 .await
                 .map_err(CtxError::from)
         }

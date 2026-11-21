@@ -1,10 +1,9 @@
 use derive_getters::{Dissolve, Getters};
-use serde::Serialize;
 use uuid::Uuid;
 
 use crate::category::value_object::CategoryName;
 
-#[derive(Clone, Debug, Getters, Dissolve, Serialize)]
+#[derive(Clone, Debug, Getters, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct Category {
     id: Uuid,

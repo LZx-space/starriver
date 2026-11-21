@@ -76,7 +76,6 @@ impl User {
 
     /// # Parameters
     ///
-    /// - `user`: 用户
     /// - `raw_password`: 原始密码，不用值类型，避免动态修改规则老密码无法传入
     ///
     /// # Returns
@@ -92,8 +91,8 @@ impl User {
         raw_password: &str,
         password_policy: &BadPasswordPolicy,
         password_encoder: &impl PasswordEncoder,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
-        let now = OffsetDateTime::now_utc();
         self.ensure_authenticatable(now)?;
         let matches = self.password.verify(raw_password, password_encoder)?;
         if !matches {
@@ -107,11 +106,13 @@ impl User {
         Ok(())
     }
 
-    /// # params
+    /// # Params
+    ///
     /// - `cur_pwd` the current password of the user
     /// - `new_pwd` the new password that the user wants to use
     ///
-    /// # returns
+    /// # Returns
+    ///
     /// - `Ok(())` - password changed successfully
     /// - `Err(DomainError::UserDisabled)` - user is disabled or deleted
     /// - `Err(DomainError::UserLocked)` - user is locked
@@ -124,8 +125,8 @@ impl User {
         new_pwd: &RawPassword,
         password_policy: &BadPasswordPolicy,
         password_encoder: &impl PasswordEncoder,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
-        let now = OffsetDateTime::now_utc();
         self.ensure_authenticatable(now)?;
 
         if cur_pwd == new_pwd.as_str() {

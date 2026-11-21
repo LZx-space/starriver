@@ -14,6 +14,7 @@ use starriver_shared_base::{
     db::{Connection, Revision},
     error::RepositoryError,
 };
+use time::OffsetDateTime;
 use tracing::{error, info, warn};
 
 use crate::{
@@ -86,6 +87,7 @@ where
             password,
             self.password_policy.as_ref(),
             self.password_encoder.as_ref(),
+            OffsetDateTime::now_utc(),
         );
         let events = user.take_events();
         let user = self

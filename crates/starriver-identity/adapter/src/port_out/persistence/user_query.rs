@@ -36,8 +36,6 @@ impl UserQuery<DefaultConnection> for DefaultUserQuery {
                 email: e.email,
                 status: e.status.into(),
                 password_locked_until: e.password_locked_until,
-                password_window_start: e.password_window_start,
-                password_attempts: e.password_attempts,
             })
             .collect::<Vec<_>>();
         let total_items = paginator.num_items().await.map_err(db_2_repo_error)?;

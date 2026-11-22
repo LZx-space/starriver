@@ -17,35 +17,29 @@ use crate::{
         output::{PostDetailDto, PostExcerptDto},
     },
     error::CtxError,
-    port::{
-        category_repository::CategoryRepository, post_cache::PostPageKey, post_query::PostQuery,
-        post_repository::PostRepository,
-    },
+    port::{post_cache::PostPageKey, post_query::PostQuery, post_repository::PostRepository},
 };
 
-pub struct CreateInteractor<Conn, Q, PR, CR, PC> {
+pub struct CreateInteractor<Conn, Q, PR, PC> {
     conn: Conn,
     query: Q,
     post_repo: PR,
-    category_repo: CR,
     page_cache: PC,
 }
 
-impl<Conn, Q, PR, CR, PC> CreateInteractor<Conn, Q, PR, CR, PC>
+impl<Conn, Q, PR, PC> CreateInteractor<Conn, Q, PR, PC>
 where
     Conn: Connection,
     Q: PostQuery<Conn>,
     PR: PostRepository<Conn::Transaction>,
-    CR: CategoryRepository<Conn>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
 {
     /// 新建
-    pub fn new(conn: Conn, query: Q, post_repo: PR, category_repo: CR, page_cache: PC) -> Self {
+    pub fn new(conn: Conn, query: Q, post_repo: PR, page_cache: PC) -> Self {
         Self {
             conn,
             query,
             post_repo,
-            category_repo,
             page_cache,
         }
     }
@@ -55,17 +49,6 @@ where
         author: DefaultUser,
         cmd: SaveOrUpdatePostCmd,
     ) -> Result<PostDetailDto, CtxError> {
-        if !self
-            .category_repo
-            .exists_by_id(&self.conn, cmd.category_id)
-            .await?
-        {
-            return Err(CtxError::NotFound(format!(
-                "Category [{}] not found",
-                cmd.category_id
-            )));
-        }
-
         let title = Title::new(cmd.title)?;
         let content = Content::new(cmd.content)?;
         let mut post = Post::new(title, content, author.id, cmd.category_id, cmd.attachments);

@@ -40,7 +40,6 @@ type PostCreateInteractor = post::create_interactor::CreateInteractor<
     DefaultConnection,
     DefaultPostQuery,
     DefaultPostRepository,
-    DefaultCategoryRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
 >;
 
@@ -69,7 +68,6 @@ type PostSearchInteractor =
 type PostUpdateInteractor = post::update_interactor::UpdateInteractor<
     DefaultConnection,
     DefaultPostRepository,
-    DefaultCategoryRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
     DefaultCache<Uuid, Option<PostDetailDto>>,
 >;
@@ -159,7 +157,6 @@ impl BloggingState {
             conn.clone(),
             DefaultPostQuery::new(upload_location_resolver.clone()),
             DefaultPostRepository,
-            DefaultCategoryRepository,
             post_page_cache.clone(),
         )
         .into();
@@ -195,7 +192,6 @@ impl BloggingState {
         let post_update_interactor = PostUpdateInteractor::new(
             conn.clone(),
             DefaultPostRepository,
-            DefaultCategoryRepository,
             post_page_cache.clone(),
             post_item_cache.clone(),
         )

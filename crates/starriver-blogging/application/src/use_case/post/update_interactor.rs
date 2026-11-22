@@ -15,40 +15,28 @@ use crate::{
         output::{PostDetailDto, PostExcerptDto},
     },
     error::CtxError,
-    port::{
-        category_repository::CategoryRepository, post_cache::PostPageKey,
-        post_repository::PostRepository,
-    },
+    port::{post_cache::PostPageKey, post_repository::PostRepository},
 };
 
-pub struct UpdateInteractor<Conn, PR, CR, PC, IC> {
+pub struct UpdateInteractor<Conn, PR, PC, IC> {
     conn: Conn,
     post_repo: PR,
-    category_repo: CR,
     page_cache: PC,
     item_cache: IC,
 }
 
-impl<Conn, PR, CR, PC, IC> UpdateInteractor<Conn, PR, CR, PC, IC>
+impl<Conn, PR, PC, IC> UpdateInteractor<Conn, PR, PC, IC>
 where
     Conn: Connection,
     PR: PostRepository<Conn::Transaction>,
-    CR: CategoryRepository<Conn>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
     IC: Cache<Uuid, Option<PostDetailDto>>,
 {
     /// 新建
-    pub fn new(
-        conn: Conn,
-        post_repo: PR,
-        category_repo: CR,
-        page_cache: PC,
-        item_cache: IC,
-    ) -> Self {
+    pub fn new(conn: Conn, post_repo: PR, page_cache: PC, item_cache: IC) -> Self {
         Self {
             conn,
             post_repo,
-            category_repo,
             page_cache,
             item_cache,
         }
@@ -65,17 +53,6 @@ where
             post_id = %id,
             "updating post"
         );
-
-        if !self
-            .category_repo
-            .exists_by_id(&self.conn, cmd.category_id)
-            .await?
-        {
-            return Err(CtxError::NotFound(format!(
-                "Category [{}] not found",
-                cmd.category_id
-            )));
-        }
 
         let tx = self.conn.begin().await.map_err(|e| {
             error!(error = %e, "begin transaction failed");

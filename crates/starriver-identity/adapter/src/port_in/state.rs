@@ -27,7 +27,7 @@ use crate::{
         },
         service::{
             email_verification_service::SmtpVerificationService,
-            password_encoder::Argon2PasswordEncoder,
+            password_hasher::Argon2PasswordHasher,
         },
     },
 };
@@ -46,7 +46,7 @@ pub struct IdentityState {
             DefaultConnection,
             DefaultUserRepository,
             DefaultSecurityEventPort,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
     pub paginate_interactor: Arc<PaginateInteractor<DefaultConnection, DefaultUserQuery>>,
@@ -56,7 +56,7 @@ pub struct IdentityState {
             DefaultUserQuery,
             DefaultUserRepository,
             SmtpVerificationService,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
     pub reset_password_interactor: Arc<
@@ -66,7 +66,7 @@ pub struct IdentityState {
             DefaultUserRepository,
             DefaultSecurityEventPort,
             SmtpVerificationService,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
 
@@ -76,7 +76,7 @@ pub struct IdentityState {
             DefaultConnection,
             DefaultUserRepository,
             DefaultSecurityEventPort,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
     pub security_event_interactor:
@@ -99,7 +99,7 @@ impl IdentityState {
         let username_spec: Arc<_> = UsernameSpec::new(patterns.username).into();
         let password_spec: Arc<_> = PasswordSpec::new(patterns.password).into();
 
-        let password_encoder: Arc<Argon2PasswordEncoder> = Argon2PasswordEncoder::default().into();
+        let password_encoder: Arc<Argon2PasswordHasher> = Argon2PasswordHasher::default().into();
         let password_policy: Arc<_> = BadPasswordPolicy {
             window_minutes: cfg.bad_password.window_minutes,
             max_attempts: cfg.bad_password.max_attempts,

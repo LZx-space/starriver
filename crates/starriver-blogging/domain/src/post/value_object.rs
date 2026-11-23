@@ -7,7 +7,7 @@ use striptags::strip_tags;
 
 use crate::shared_error::DomainError;
 
-#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PostState {
     #[default]
@@ -28,7 +28,7 @@ impl Display for PostState {
 
 //////////////////////////////////////////////////////////////
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Title(pub(crate) String);
 
 impl Title {
@@ -60,7 +60,7 @@ impl Display for Title {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Content(pub(crate) String);
 
 impl Content {

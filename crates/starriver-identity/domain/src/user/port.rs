@@ -9,14 +9,14 @@ pub trait PasswordHasher {
     /// # Returns
     /// - match: Ok(true)
     /// - not match: Ok(false)
-    /// - hasher err: Err
+    /// - verify err: Err
     fn verify(&self, raw: &str, hashed: &HashedPassword) -> Result<bool, PasswordHasherError>;
 }
 
 #[derive(Debug, Error)]
 pub enum PasswordHasherError {
-    #[error("密码哈希失败: {0}")]
-    Hashing(String),
-    #[error("密码验证失败: {0}")]
-    Verification(String),
+    #[error("密码哈希失败")]
+    Hashing(#[source] Box<dyn std::error::Error + Send + Sync>),
+    #[error("密码验证失败")]
+    Verification(#[source] Box<dyn std::error::Error + Send + Sync>),
 }

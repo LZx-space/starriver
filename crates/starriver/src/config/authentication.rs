@@ -6,7 +6,7 @@ use starriver_identity_adapter::{
         persistence::{
             security_event_port::DefaultSecurityEventPort, user_repository::DefaultUserRepository,
         },
-        service::password_encoder::Argon2PasswordEncoder,
+        service::password_hasher::Argon2PasswordHasher,
     },
 };
 use starriver_shared_base::authentication::{
@@ -35,7 +35,7 @@ pub struct IdentifierPasswordAuthenticator {
             DefaultConnection,
             DefaultUserRepository,
             DefaultSecurityEventPort,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
 }

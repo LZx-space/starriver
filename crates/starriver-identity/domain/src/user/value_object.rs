@@ -7,7 +7,7 @@ use crate::user::policy::BadPasswordPolicy;
 use crate::user::port::PasswordHasherError;
 use crate::user::specification::{EmailSpec, PasswordSpec, UsernameSpec};
 
-#[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
+#[derive(Clone, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum AccountStatus {
     /// 正常
@@ -19,7 +19,7 @@ pub enum AccountStatus {
     Deleted,
 }
 
-#[derive(Default, Debug, Clone, Dissolve, PartialEq)]
+#[derive(Default, Clone, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct LoginAttemptState {
     password_locked_until: Option<OffsetDateTime>,
@@ -85,7 +85,7 @@ impl LoginAttemptState {
 
 /////////////////////////////////////////////////////////////////////////////////
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Username(String);
 
 impl Username {
@@ -109,7 +109,7 @@ impl Username {
 
 /////////////////////////////////////////////////////////////////////////////////
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct RawPassword(String);
 
 impl RawPassword {
@@ -123,13 +123,13 @@ impl RawPassword {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct HashedPassword(String);
 
 impl HashedPassword {
     /// # returns
     ///  - `Ok(Self)`
-    ///  - `Err(DomainError::PasswordEncoding)`
+    ///  - `Err(DomainError::PasswordHashing)`
     pub(in crate::user) fn from_hashed(hashed: String) -> Result<Self, DomainError> {
         if hashed.trim().is_empty() {
             let source = PasswordHasherError::Hashing("empty hash".into());
@@ -153,7 +153,7 @@ impl HashedPassword {
 
 ///////////////////////////////////////////////////////////////////////////////////
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Email(String);
 
 impl Email {

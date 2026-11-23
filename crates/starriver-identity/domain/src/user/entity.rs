@@ -22,6 +22,7 @@ use crate::{
 pub struct User {
     id: Uuid,
     username: Username,
+    #[getter(skip)]
     password: HashedPassword,
     email: Email,
     status: AccountStatus,

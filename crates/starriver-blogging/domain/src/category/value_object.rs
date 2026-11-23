@@ -1,9 +1,8 @@
 use ammonia::clean;
-use serde::Serialize;
 
 use crate::shared_error::DomainError;
 
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Clone)]
 pub struct CategoryName(String);
 
 impl CategoryName {

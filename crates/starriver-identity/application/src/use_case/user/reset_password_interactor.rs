@@ -1,11 +1,9 @@
 use std::sync::Arc;
 
-use starriver_identity_domain::{
-    password_encoder::PasswordEncoder,
-    user::{
-        specification::{EmailSpec, PasswordSpec},
-        value_object::{Email, RawPassword},
-    },
+use starriver_identity_domain::user::{
+    port::PasswordHasher,
+    specification::{EmailSpec, PasswordSpec},
+    value_object::{Email, RawPassword},
 };
 use starriver_shared_base::db::{Connection, Revision};
 use time::OffsetDateTime;
@@ -21,25 +19,25 @@ use crate::{
     },
 };
 
-pub struct ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PE> {
+pub struct ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PH> {
     conn: Conn,
     user_query: UQ,
     user_repo: UR,
     security_event_port: SEP,
     verification_code_service: VCS,
-    password_encoder: Arc<PE>,
+    password_hasher: Arc<PH>,
     password_spec: Arc<PasswordSpec>,
     email_spec: Arc<EmailSpec>,
 }
 
-impl<Conn, UQ, UR, SEP, VCS, PE> ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PE>
+impl<Conn, UQ, UR, SEP, VCS, PH> ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PH>
 where
     Conn: Connection,
     UQ: UserQuery<Conn>,
     UR: UserRepository<Conn>,
     SEP: SecurityEventPort<Conn>,
     VCS: EmailVerificationService,
-    PE: PasswordEncoder,
+    PH: PasswordHasher,
 {
     /// 新建
     #[allow(clippy::too_many_arguments)]
@@ -49,7 +47,7 @@ where
         user_repo: UR,
         security_event_port: SEP,
         verification_code_service: VCS,
-        password_encoder: Arc<PE>,
+        password_hasher: Arc<PH>,
         password_spec: Arc<PasswordSpec>,
         email_spec: Arc<EmailSpec>,
     ) -> Self {
@@ -59,7 +57,7 @@ where
             user_repo,
             security_event_port,
             verification_code_service,
-            password_encoder,
+            password_hasher,
             password_spec,
             email_spec,
         }
@@ -133,7 +131,7 @@ where
         let origin = user.clone();
         user.reset_password(
             raw_password,
-            self.password_encoder.as_ref(),
+            self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),
         )?;
         let events = user.take_events();

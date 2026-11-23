@@ -1,12 +1,10 @@
 use std::sync::Arc;
 
-use starriver_identity_domain::{
-    password_encoder::PasswordEncoder,
-    user::{
-        policy::BadPasswordPolicy,
-        specification::{PasswordSpec, UsernameSpec},
-        value_object::{RawPassword, Username},
-    },
+use starriver_identity_domain::user::{
+    policy::BadPasswordPolicy,
+    port::PasswordHasher,
+    specification::{PasswordSpec, UsernameSpec},
+    value_object::{RawPassword, Username},
 };
 use starriver_shared_base::db::{Connection, Revision};
 use time::OffsetDateTime;
@@ -18,22 +16,22 @@ use crate::{
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
 };
 
-pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PE> {
+pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PH> {
     conn: Conn,
     user_repo: UR,
     security_event_port: SEP,
     password_policy: Arc<BadPasswordPolicy>,
-    password_encoder: Arc<PE>,
+    password_hasher: Arc<PH>,
     username_spec: Arc<UsernameSpec>,
     password_spec: Arc<PasswordSpec>,
 }
 
-impl<Conn, UR, SEP, PE> ChangeMyPasswordInteractor<Conn, UR, SEP, PE>
+impl<Conn, UR, SEP, PH> ChangeMyPasswordInteractor<Conn, UR, SEP, PH>
 where
     Conn: Connection,
     UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn> + Sync,
-    PE: PasswordEncoder + Send + Sync,
+    SEP: SecurityEventPort<Conn>,
+    PH: PasswordHasher,
 {
     /// 新建
     pub fn new(
@@ -41,7 +39,7 @@ where
         user_repo: UR,
         security_event_port: SEP,
         password_policy: Arc<BadPasswordPolicy>,
-        password_encoder: Arc<PE>,
+        password_hasher: Arc<PH>,
         username_spec: Arc<UsernameSpec>,
         password_spec: Arc<PasswordSpec>,
     ) -> Self {
@@ -50,7 +48,7 @@ where
             user_repo,
             security_event_port,
             password_policy,
-            password_encoder,
+            password_hasher,
             username_spec,
             password_spec,
         }
@@ -84,7 +82,7 @@ where
             cmd.cur_password.as_str(),
             new_password,
             self.password_policy.as_ref(),
-            self.password_encoder.as_ref(),
+            self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),
         );
         let events = user.take_events();

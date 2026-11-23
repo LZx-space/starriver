@@ -3,8 +3,8 @@ use serde::{Deserialize, Serialize};
 use time::{Duration, OffsetDateTime};
 
 use crate::error::DomainError;
-use crate::password_encoder::PasswordEncoder;
 use crate::user::policy::BadPasswordPolicy;
+use crate::user::port::PasswordHasherError;
 use crate::user::specification::{EmailSpec, PasswordSpec, UsernameSpec};
 
 #[derive(Debug, Clone, Default, PartialEq, Eq, Serialize, Deserialize)]
@@ -42,17 +42,17 @@ impl LoginAttemptState {
 
     ///// 业务方法必须只能是实体才能访问 ///////////////////////////////////////////////////////////////
 
-    pub(crate) fn is_locked_at(&self, now: OffsetDateTime) -> bool {
+    pub(in crate::user) fn is_locked_at(&self, now: OffsetDateTime) -> bool {
         self.password_locked_until.is_some_and(|time| time > now)
     }
 
-    pub(crate) fn reset_password_attempts(&mut self) {
+    pub(in crate::user) fn reset_password_attempts(&mut self) {
         self.password_locked_until = None;
         self.password_window_start = None;
         self.password_attempts = 0;
     }
 
-    pub(crate) fn record_password_attempts(
+    pub(in crate::user) fn record_password_attempts(
         &mut self,
         policy: &BadPasswordPolicy,
         now: OffsetDateTime,
@@ -130,14 +130,12 @@ impl HashedPassword {
     /// # returns
     ///  - `Ok(Self)`
     ///  - `Err(DomainError::PasswordEncoding)`
-    pub fn from_raw(
-        raw: &RawPassword,
-        encoder: &impl PasswordEncoder,
-    ) -> Result<Self, DomainError> {
-        let hashed_password = encoder
-            .encode(&raw.0)
-            .map_err(DomainError::PasswordEncoding)?;
-        Ok(Self(hashed_password))
+    pub(in crate::user) fn from_hashed(hashed: String) -> Result<Self, DomainError> {
+        if hashed.trim().is_empty() {
+            let source = PasswordHasherError::Hashing("empty hash".into());
+            return Err(DomainError::PasswordHashing(source));
+        }
+        Ok(Self(hashed))
     }
 
     pub fn from_persisted(hashed_password: String) -> Self {
@@ -150,26 +148,6 @@ impl HashedPassword {
 
     pub fn as_str(&self) -> &str {
         &self.0
-    }
-
-    ///// 业务方法必须只能是实体才能访问 ///////////////////////////////////////////////////////////////
-
-    /// 验证明文是否匹配
-    /// # Parameters
-    ///  - `raw` - 传入的明文密码，不传入`RawPassword`类型，因为老密码可能不符合当前密码规则
-    ///  - `encoder` - 密码编码器
-    /// # returns
-    ///  - `Ok(true)` - 明文密码与密码匹配
-    ///  - `Ok(false)` - 明文密码与密码不匹配（**不是** `Err`，调用方必须检查布尔值）
-    ///  - `Err(DomainError::PasswordVerification)` - 密码编码器故障，无法完成校验
-    pub(crate) fn verify(
-        &self,
-        raw: &str,
-        encoder: &impl PasswordEncoder,
-    ) -> Result<bool, DomainError> {
-        encoder
-            .verify(raw, &self.0)
-            .map_err(DomainError::PasswordVerification)
     }
 }
 

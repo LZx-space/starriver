@@ -152,16 +152,13 @@ impl User {
         &mut self,
         new_pwd: &RawPassword,
         password_encoder: &impl PasswordEncoder,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
         let password = HashedPassword::from_raw(new_pwd, password_encoder)?;
         self.password = password;
         self.login_attempt_state.reset_password_attempts();
 
-        let event = self.create_event(
-            UserSecurityEventKind::PasswordReset,
-            OffsetDateTime::now_utc(),
-            None,
-        );
+        let event = self.create_event(UserSecurityEventKind::PasswordReset, now, None);
         self.events.push(event);
         Ok(())
     }

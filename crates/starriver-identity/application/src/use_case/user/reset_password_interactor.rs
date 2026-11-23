@@ -8,6 +8,7 @@ use starriver_identity_domain::{
     },
 };
 use starriver_shared_base::db::{Connection, Revision};
+use time::OffsetDateTime;
 use tracing::{error, warn};
 
 use crate::{
@@ -130,7 +131,11 @@ where
         };
 
         let origin = user.clone();
-        user.reset_password(raw_password, self.password_encoder.as_ref())?;
+        user.reset_password(
+            raw_password,
+            self.password_encoder.as_ref(),
+            OffsetDateTime::now_utc(),
+        )?;
         let events = user.take_events();
         let updated = self
             .user_repo

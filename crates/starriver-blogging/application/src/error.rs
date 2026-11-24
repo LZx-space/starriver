@@ -1,5 +1,6 @@
 use starriver_blogging_domain::shared_error::DomainError;
 use starriver_shared_base::{
+    db::TxError,
     error::RepositoryError,
     io::{AsyncReaderError, AsyncWriterError},
 };
@@ -89,5 +90,16 @@ impl From<AsyncWriterError> for CtxError {
     fn from(value: AsyncWriterError) -> Self {
         error!(error=%value, "IO error");
         CtxError::Internal
+    }
+}
+
+impl TxError for CtxError {
+    fn from_tx_error(operation: &'static str, err: &dyn std::error::Error) -> Self {
+        error!(operation, error = %err, source = ?err.source(), "transaction failed");
+        CtxError::Internal
+    }
+
+    fn on_rollback_error(err: &dyn std::error::Error) {
+        error!(error = %err, "rollback failed");
     }
 }

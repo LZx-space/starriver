@@ -5,11 +5,10 @@ use starriver_blogging_domain::post::{
 use starriver_shared_base::{
     authentication::principal::DefaultUser,
     cache::Cache,
-    db::{Connection, Transaction},
+    db::{Connection, with_transaction},
     dto::OffsetPage,
 };
 use time::OffsetDateTime;
-use tracing::error;
 
 use crate::{
     dto::post_dto::{
@@ -56,34 +55,20 @@ where
             post.publish(OffsetDateTime::now_utc)?;
         }
 
-        // post_repo.add() 包含post与附件关联的写入，需事务
-        let tx = self.conn.begin().await.map_err(|e| {
-            error!(error = %e, "begin transaction failed");
-            CtxError::Internal
-        })?;
-        let result = self.post_repo.add(&tx, post).await.map_err(CtxError::from);
+        // post_repo.add() 包含 post 与附件关联的写入，需事务
+        let created = with_transaction(&self.conn, async |tx| {
+            self.post_repo.add(tx, post).await.map_err(CtxError::from)
+        })
+        .await?;
 
-        match result {
-            Ok(created) => {
-                tx.commit().await.map_err(|e| {
-                    error!(error = %e, "commit failed");
-                    CtxError::Internal
-                })?;
-                // 提交成功后，清除帖子分页缓存
-                self.page_cache.invalidate_all();
-                let (id, ..) = created.into_parts();
-                self.query
-                    .find_detail(&self.conn, id)
-                    .await
-                    .map_err(|e| CtxError::internal("find post failed", e))?
-                    .ok_or_else(|| CtxError::NotFound(format!("Post [{}] not found", id)))
-            }
-            Err(e) => {
-                if let Err(rb_err) = tx.rollback().await {
-                    error!(error = %rb_err, "rollback failed");
-                }
-                Err(e)
-            }
-        }
+        // 提交成功后，清除帖子分页缓存
+        self.page_cache.invalidate_all();
+
+        let (id, ..) = created.into_parts();
+        self.query
+            .find_detail(&self.conn, id)
+            .await
+            .map_err(|e| CtxError::internal("find post failed", e))?
+            .ok_or_else(|| CtxError::NotFound(format!("Post [{}] not found", id)))
     }
 }

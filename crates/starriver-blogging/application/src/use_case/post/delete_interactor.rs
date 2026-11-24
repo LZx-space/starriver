@@ -1,10 +1,10 @@
 use starriver_shared_base::{
     authentication::principal::DefaultUser,
     cache::Cache,
-    db::{Connection, Transaction},
+    db::{Connection, with_transaction},
     dto::OffsetPage,
 };
-use tracing::{error, info};
+use tracing::info;
 use uuid::Uuid;
 
 use crate::{
@@ -45,31 +45,15 @@ where
         );
 
         // 帖子与附件关联的删除必须同属一个事务
-        let tx = self.conn.begin().await.map_err(|e| {
-            error!(error = %e, "begin transaction failed");
-            CtxError::Internal
-        })?;
+        let deleted = with_transaction(&self.conn, async |tx| {
+            self.post_repo.delete(tx, id).await.map_err(CtxError::from)
+        })
+        .await?;
 
-        let result = self.post_repo.delete(&tx, id).await.map_err(CtxError::from);
-
-        match result {
-            Ok(deleted) => {
-                tx.commit().await.map_err(|e| {
-                    error!(user_id=%operator.id, error=%e, "commit failed");
-                    CtxError::Internal
-                })?;
-                if deleted {
-                    self.page_cache.invalidate_all();
-                    self.item_cache.invalidate(&id).await;
-                }
-                Ok(deleted)
-            }
-            Err(e) => {
-                if let Err(rb_err) = tx.rollback().await {
-                    error!(error = %rb_err, "rollback failed");
-                }
-                Err(e)
-            }
+        if deleted {
+            self.page_cache.invalidate_all();
+            self.item_cache.invalidate(&id).await;
         }
+        Ok(deleted)
     }
 }

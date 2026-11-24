@@ -6,15 +6,16 @@ use starriver_identity_domain::user::{
     specification::{PasswordSpec, UsernameSpec},
     value_object::{RawPassword, Username},
 };
-use starriver_shared_base::db::{Connection, Revision};
+use starriver_shared_base::db::Connection;
 use time::OffsetDateTime;
-use tracing::warn;
 
 use crate::{
     dto::user_dto::input::ChangeMyPasswordCmd,
     error::CtxError,
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
 };
+
+use super::user_persistence::save_user;
 
 pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PH> {
     conn: Conn,
@@ -29,8 +30,8 @@ pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PH> {
 impl<Conn, UR, SEP, PH> ChangeMyPasswordInteractor<Conn, UR, SEP, PH>
 where
     Conn: Connection,
-    UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn>,
+    UR: UserRepository<Conn> + UserRepository<Conn::Transaction>,
+    SEP: SecurityEventPort<Conn::Transaction>,
     PH: PasswordHasher,
 {
     /// 新建
@@ -85,19 +86,14 @@ where
             self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),
         );
-        let events = user.take_events();
-        self.user_repo
-            .update(&self.conn, Revision::new(original, user))
-            .await?;
-        if !events.is_empty()
-            && let Err(e) = self
-                .security_event_port
-                .insert_many(&self.conn, events)
-                .await
-        {
-            warn!(username = %username.as_str(), err = %e, "insert user security events failed");
-        };
-
+        save_user(
+            &self.conn,
+            &self.user_repo,
+            &self.security_event_port,
+            original,
+            user,
+        )
+        .await?;
         result.map_err(CtxError::from)
     }
 }

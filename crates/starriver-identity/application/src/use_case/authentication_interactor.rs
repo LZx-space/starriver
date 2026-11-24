@@ -8,16 +8,15 @@ use starriver_identity_domain::user::{
 };
 use starriver_shared_base::{
     authentication::authentication_request::IdentifierPasswordRequest,
-    authentication::core::error::AuthenticationError,
-    db::{Connection, Revision},
-    error::RepositoryError,
+    authentication::core::error::AuthenticationError, db::Connection, error::RepositoryError,
 };
 use time::OffsetDateTime;
-use tracing::{error, info, warn};
+use tracing::{error, info};
 
 use crate::{
     dto::user_dto::{input::UserIdentifier, output::UserDetail},
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
+    use_case::user::user_persistence::save_user,
 };
 
 pub struct AuthenticationInteractor<Conn, UR, SEP, PH> {
@@ -33,8 +32,8 @@ pub struct AuthenticationInteractor<Conn, UR, SEP, PH> {
 impl<Conn, UR, SEP, PH> AuthenticationInteractor<Conn, UR, SEP, PH>
 where
     Conn: Connection,
-    UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn>,
+    UR: UserRepository<Conn> + UserRepository<Conn::Transaction>,
+    SEP: SecurityEventPort<Conn::Transaction>,
     PH: PasswordHasher,
 {
     /// 新建
@@ -87,20 +86,20 @@ where
             self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),
         );
-        let events = user.take_events();
-        let user = self
-            .user_repo
-            .update(&self.conn, Revision::new(original, user))
-            .await
-            .map_err(mapping_repo_error())?;
-        if !events.is_empty()
-            && let Err(e) = self
-                .security_event_port
-                .insert_many(&self.conn, events)
-                .await
-        {
-            warn!(identifier = %identifier, err = %e, "insert user security events failed");
-        };
+        let user = save_user(
+            &self.conn,
+            &self.user_repo,
+            &self.security_event_port,
+            original,
+            user,
+        )
+        .await
+        .map_err(|e| {
+            error!(identifier = %identifier, error = %e, "persist authentication result failed");
+            AuthenticationError::InnerError {
+                message: e.to_string(),
+            }
+        })?;
 
         match auth_result {
             Ok(_) => Ok(into_user_detail(user)),

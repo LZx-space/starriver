@@ -5,7 +5,7 @@ use starriver_identity_domain::user::{
     specification::{EmailSpec, PasswordSpec},
     value_object::{Email, RawPassword},
 };
-use starriver_shared_base::db::{Connection, Revision};
+use starriver_shared_base::db::Connection;
 use time::OffsetDateTime;
 use tracing::{error, warn};
 
@@ -18,6 +18,8 @@ use crate::{
         user_repository::UserRepository,
     },
 };
+
+use super::user_persistence::save_user;
 
 pub struct ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PH> {
     conn: Conn,
@@ -34,8 +36,8 @@ impl<Conn, UQ, UR, SEP, VCS, PH> ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS,
 where
     Conn: Connection,
     UQ: UserQuery<Conn>,
-    UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn>,
+    UR: UserRepository<Conn> + UserRepository<Conn::Transaction>,
+    SEP: SecurityEventPort<Conn::Transaction>,
     VCS: EmailVerificationService,
     PH: PasswordHasher,
 {
@@ -128,39 +130,29 @@ where
             ));
         };
 
-        let origin = user.clone();
+        let original = user.clone();
         user.reset_password(
             raw_password,
             self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),
         )?;
-        let events = user.take_events();
-        let updated = self
-            .user_repo
-            .update(&self.conn, Revision::new(origin, user))
-            .await;
-        if !events.is_empty()
-            && let Err(e) = self
-                .security_event_port
-                .insert_many(&self.conn, events)
-                .await
-        {
-            warn!(email = %email.as_str(), err = %e, "insert user security events failed");
-        };
+        save_user(
+            &self.conn,
+            &self.user_repo,
+            &self.security_event_port,
+            original,
+            user,
+        )
+        .await?;
 
-        match updated {
-            Ok(_) => {
-                // 业务提交成功后再消费验证码；消费失败只记日志
-                if let Err(e) = self
-                    .verification_code_service
-                    .consume_code(email, &cmd.verification_code)
-                    .await
-                {
-                    error!(email=%email.as_str(), error=%e, "consume verification code failed");
-                }
-                Ok(())
-            }
-            Err(e) => Err(CtxError::from(e)),
+        // 业务提交成功后再消费验证码；消费失败只记日志
+        if let Err(e) = self
+            .verification_code_service
+            .consume_code(email, &cmd.verification_code)
+            .await
+        {
+            error!(email=%email.as_str(), error=%e, "consume verification code failed");
         }
+        Ok(())
     }
 }

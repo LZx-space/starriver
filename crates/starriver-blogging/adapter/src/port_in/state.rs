@@ -32,7 +32,9 @@ use crate::{
             category_query::DefaultCategoryQuery, category_repository::DefaultCategoryRepository,
             post_query::DefaultPostQuery, post_repository::DefaultPostRepository,
         },
-        service::file_type_checker::DefaultFileTypeChecker,
+        service::{
+            attachment_storage::LocalAttachmentStorage, file_type_checker::DefaultFileTypeChecker,
+        },
     },
 };
 
@@ -107,8 +109,7 @@ type AttachmentInteractor = attachment_interactor::AttachmentInteractor<
     DefaultConnection,
     DefaultAttachmentRepository,
     DefaultFileTypeChecker,
-    DefaultFileWriterFactory,
-    DefaultUploadLocationResolver,
+    LocalAttachmentStorage<DefaultFileWriterFactory, DefaultUploadLocationResolver>,
 >;
 
 /// 应用的各个状态
@@ -234,12 +235,13 @@ impl BloggingState {
         .into();
         /////////////////////////////////////////////////////////////////
 
+        let attachment_storage =
+            LocalAttachmentStorage::new(DefaultFileWriterFactory, upload_location_resolver.clone());
         let attachment_interactor = AttachmentInteractor::new(
             conn.clone(),
             DefaultAttachmentRepository,
             AttachmentFactory::new(DefaultFileTypeChecker {}),
-            DefaultFileWriterFactory,
-            upload_location_resolver.clone(),
+            attachment_storage,
         )
         .into();
 

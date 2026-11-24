@@ -7,6 +7,8 @@ use starriver_shared_base::{
 use thiserror::Error;
 use tracing::error;
 
+use crate::port::attachment_storage::AttachmentStorageError;
+
 #[derive(Debug, Error)]
 pub enum CtxError {
     /// 输入校验失败（标题/内容为空或过长、附件扩展名或大小非法等）
@@ -101,5 +103,20 @@ impl TxError for CtxError {
 
     fn on_rollback_error(err: &dyn std::error::Error) {
         error!(error = %err, "rollback failed");
+    }
+}
+
+impl From<AttachmentStorageError> for CtxError {
+    fn from(e: AttachmentStorageError) -> Self {
+        match e {
+            AttachmentStorageError::TooLarge { written, max } => {
+                CtxError::PayloadTooLarge(format!(
+                    "Attachment size {written} bytes exceeds the maximum allowed size of {max} bytes"
+                ))
+            }
+            AttachmentStorageError::Internal(detail) => {
+                CtxError::internal("attachment storage", detail)
+            }
+        }
     }
 }

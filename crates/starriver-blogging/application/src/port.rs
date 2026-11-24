@@ -1,4 +1,5 @@
 pub mod attachment_repository;
+pub mod attachment_storage;
 pub mod category_cache;
 pub mod category_query;
 pub mod category_repository;

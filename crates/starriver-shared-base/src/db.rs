@@ -37,6 +37,21 @@ pub trait TxError: Sized {
 /// 在事务中执行 `f`：成功提交，失败回滚。
 ///
 /// 事务边界样板只在这里出现；错误变体由 `E: TxError` 决定。
+///
+/// # 约定：闭包内只通过 `tx` 访问持久化
+///
+/// 闭包捕获调用方的 `&self`，而 `self` 上的 `Connection` 在同一作用域内仍然可达，
+/// 所以下面这种写法能通过编译，但读到的数据在事务之外：
+///
+/// ```ignore
+/// with_transaction(&self.conn, async |tx| {
+///     self.repo.update(tx, revision).await?;
+///     self.query.find_detail(&self.conn, id).await // 错误：脱离事务边界
+/// })
+/// ```
+///
+/// 类型系统无法禁止（闭包环境里既有 `self` 也有外层 `conn`），只能靠约定：
+/// 事务体内只用 `tx`；事务外的读（例如提交后回读）放在 `with_transaction(...).await?` 之后。
 pub async fn with_transaction<Conn, T, F, E>(conn: &Conn, f: F) -> Result<T, E>
 where
     Conn: Connection,

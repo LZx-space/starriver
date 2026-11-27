@@ -1,7 +1,7 @@
 use std::path::Path;
 use std::sync::Arc;
 
-use crate::config::Uploads;
+use starriver_shared_base::config::Uploads;
 use starriver_shared_base::upload_file::UploadLocationResolver;
 use uuid::Uuid;
 

@@ -1,6 +1,7 @@
 use std::sync::Arc;
 
 use axum::extract::FromRef;
+use regex::Regex;
 use sea_orm::DatabaseConnection;
 use starriver_identity_application::use_case::{
     authentication_interactor::AuthenticationInteractor,
@@ -15,8 +16,8 @@ use starriver_identity_domain::user::{
     policy::BadPasswordPolicy,
     specification::{EmailSpec, PasswordSpec, UsernameSpec},
 };
-use starriver_shared_base::regex_patterns::Patterns;
-use starriver_shared_infra::{config::Auth, db::DefaultConnection};
+use starriver_shared_base::config::Auth;
+use starriver_shared_infra::db::DefaultConnection;
 
 use crate::{
     config::IdentityConfig,
@@ -89,15 +90,9 @@ impl IdentityState {
         auth: Arc<Auth>,
         cfg: &IdentityConfig,
     ) -> Result<Self, String> {
-        let patterns = Patterns::new(
-            &cfg.regexes.email,
-            &cfg.regexes.username,
-            &cfg.regexes.password,
-        )
-        .map_err(|e| e.to_string())?;
-        let email_spec: Arc<_> = EmailSpec::new(patterns.email).into();
-        let username_spec: Arc<_> = UsernameSpec::new(patterns.username).into();
-        let password_spec: Arc<_> = PasswordSpec::new(patterns.password).into();
+        let email_spec: Arc<_> = EmailSpec::new(compile(&cfg.regexes.email)?).into();
+        let username_spec: Arc<_> = UsernameSpec::new(compile(&cfg.regexes.username)?).into();
+        let password_spec: Arc<_> = PasswordSpec::new(compile(&cfg.regexes.password)?).into();
 
         let password_encoder: Arc<Argon2PasswordHasher> = Argon2PasswordHasher::default().into();
         let password_policy: Arc<_> = BadPasswordPolicy {
@@ -180,5 +175,144 @@ impl IdentityState {
 impl FromRef<IdentityState> for Arc<Auth> {
     fn from_ref(state: &IdentityState) -> Arc<Auth> {
         state.auth.clone()
+    }
+}
+
+/// 编译配置中的正则
+fn compile(pattern: &str) -> Result<Regex, String> {
+    Regex::new(pattern).map_err(|e| format!("regexes 不是合法正则：{e}"))
+}
+
+#[cfg(test)]
+mod configured_spec_rules {
+    use super::*;
+
+    // 与 config-dev.toml 中的 `regexes.*` 保持一致
+    const EMAIL: &str = r"^[a-zA-Z0-9._%+-]+@[a-zA-Z0-9.-]+\.[a-zA-Z]{2,}$";
+    const USERNAME: &str = r"^[a-zA-Z0-9_]{3,16}$";
+    const PASSWORD: &str = r"^[A-Za-z0-9@$!%*?&]{8,12}$";
+
+    fn email() -> EmailSpec {
+        EmailSpec::new(compile(EMAIL).expect("email regex"))
+    }
+
+    fn username() -> UsernameSpec {
+        UsernameSpec::new(compile(USERNAME).expect("username regex"))
+    }
+
+    fn password() -> PasswordSpec {
+        PasswordSpec::new(compile(PASSWORD).expect("password regex"))
+    }
+
+    #[test]
+    fn compile_error_names_the_config_field() {
+        let err = compile("[unclosed").unwrap_err();
+        assert!(err.contains("regexes.username"), "{err}");
+    }
+
+    // ── email ──
+
+    #[test]
+    fn email_accepts_normal_address() {
+        assert!(email().validate("alice@example.com").is_ok());
+    }
+
+    #[test]
+    fn email_accepts_subdomain() {
+        assert!(email().validate("alice@mail.example.com").is_ok());
+    }
+
+    #[test]
+    fn email_rejects_missing_at() {
+        assert!(email().validate("aliceexample.com").is_err());
+    }
+
+    #[test]
+    fn email_rejects_missing_tld() {
+        assert!(email().validate("alice@example").is_err());
+    }
+
+    #[test]
+    fn email_rejects_empty() {
+        assert!(email().validate("").is_err());
+    }
+
+    #[test]
+    fn email_rejects_unicode() {
+        assert!(email().validate("用户@example.com").is_err());
+    }
+
+    // ── username ──
+
+    #[test]
+    fn username_accepts_letters() {
+        assert!(username().validate("alice").is_ok());
+    }
+
+    #[test]
+    fn username_accepts_min_length() {
+        assert!(username().validate("abc").is_ok());
+    }
+
+    #[test]
+    fn username_accepts_max_length() {
+        assert!(username().validate("1234567890123456").is_ok());
+    }
+
+    #[test]
+    fn username_rejects_too_short() {
+        assert!(username().validate("ab").is_err());
+    }
+
+    #[test]
+    fn username_rejects_too_long() {
+        assert!(username().validate("12345678901234567").is_err());
+    }
+
+    #[test]
+    fn username_rejects_empty() {
+        assert!(username().validate("").is_err());
+    }
+
+    #[test]
+    fn username_rejects_unicode() {
+        assert!(username().validate("用户").is_err());
+    }
+
+    // ── password ──
+
+    #[test]
+    fn password_accepts_meeting_requirements() {
+        assert!(password().validate("Abcd1234!").is_ok());
+    }
+
+    #[test]
+    fn password_accepts_min_length() {
+        assert!(password().validate("Abc123!x").is_ok());
+    }
+
+    #[test]
+    fn password_accepts_max_length() {
+        assert!(password().validate("Abc123!xAbc1").is_ok());
+    }
+
+    #[test]
+    fn password_rejects_empty() {
+        assert!(password().validate("").is_err());
+    }
+
+    #[test]
+    fn password_rejects_too_short() {
+        assert!(password().validate("Ab1!").is_err());
+    }
+
+    #[test]
+    fn password_rejects_too_long() {
+        assert!(password().validate(&"A".repeat(13)).is_err());
+    }
+
+    #[test]
+    fn password_rejects_unicode() {
+        assert!(password().validate("Abcd密码123!").is_err());
     }
 }

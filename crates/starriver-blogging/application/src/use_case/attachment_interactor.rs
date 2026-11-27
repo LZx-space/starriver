@@ -5,10 +5,7 @@ use starriver_blogging_domain::attachment::{
     file_type_checker::FileTypeChecker,
     value_object::{ClaimedExtension, FileSize},
 };
-use starriver_shared_base::{
-    db::{Connection, with_transaction},
-    io::NamedAsyncReader,
-};
+use starriver_shared_base::{db::Connection, io::NamedAsyncReader};
 use tracing::info;
 
 use crate::{
@@ -30,7 +27,7 @@ pub struct AttachmentInteractor<Conn, R, FC, AS> {
 impl<Conn, R, FC, AS> AttachmentInteractor<Conn, R, FC, AS>
 where
     Conn: Connection,
-    R: AttachmentRepository<Conn::Transaction>,
+    R: AttachmentRepository<Conn>,
     FC: FileTypeChecker,
     AS: AttachmentStorage,
 {
@@ -87,20 +84,12 @@ where
             }
         };
 
-        // 2. 数据库阶段：使用事务以能失败时清除文件
-        let inserted = with_transaction(&self.conn, async |tx| {
-            self.repo
-                .insert(tx, attachment)
-                .await
-                .map_err(CtxError::from)
-        })
-        .await;
-
-        let attachment = match inserted {
+        // 2. 数据库阶段
+        let attachment = match self.repo.insert(&self.conn, attachment).await {
             Ok(attachment) => attachment,
             Err(err) => {
                 self.storage.discard(&staged).await;
-                return Err(err);
+                return Err(CtxError::from(err));
             }
         };
 

@@ -16,7 +16,7 @@ use tracing::{error, info};
 use crate::{
     dto::user_dto::{input::UserIdentifier, output::UserDetail},
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
-    use_case::user::user_persistence::save_user,
+    use_case::user::common_persistence::save_user,
 };
 
 pub struct AuthenticationInteractor<Conn, UR, SEP, PH> {

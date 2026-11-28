@@ -15,7 +15,7 @@ use crate::{
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
 };
 
-use super::user_persistence::save_user;
+use super::common_persistence::save_user;
 
 pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PH> {
     conn: Conn,
@@ -66,12 +66,12 @@ where
                 "New password and confirmation do not match".to_string(),
             ));
         }
-        let username = &Username::new(username, &self.username_spec)?;
-        let new_password = &RawPassword::new(&cmd.new_password, self.password_spec.as_ref())?;
+        let username = Username::new(username, &self.username_spec)?;
+        let new_password = RawPassword::new(&cmd.new_password, self.password_spec.as_ref())?;
 
         let mut user = self
             .user_repo
-            .find_by_username(&self.conn, username)
+            .find_by_username(&self.conn, &username)
             .await?
             .ok_or(CtxError::NotFound(format!(
                 "User [{}] not found",
@@ -80,8 +80,8 @@ where
 
         let original = user.clone();
         let result = user.change_my_password(
-            cmd.cur_password.as_str(),
-            new_password,
+            &cmd.cur_password,
+            &new_password,
             self.password_policy.as_ref(),
             self.password_hasher.as_ref(),
             OffsetDateTime::now_utc(),

@@ -90,9 +90,11 @@ impl IdentityState {
         auth: Arc<Auth>,
         cfg: &IdentityConfig,
     ) -> Result<Self, String> {
-        let email_spec: Arc<_> = EmailSpec::new(compile(&cfg.regexes.email)?).into();
-        let username_spec: Arc<_> = UsernameSpec::new(compile(&cfg.regexes.username)?).into();
-        let password_spec: Arc<_> = PasswordSpec::new(compile(&cfg.regexes.password)?).into();
+        let email_spec: Arc<_> = EmailSpec::new(compile("email", &cfg.regexes.email)?).into();
+        let username_spec: Arc<_> =
+            UsernameSpec::new(compile("username", &cfg.regexes.username)?).into();
+        let password_spec: Arc<_> =
+            PasswordSpec::new(compile("password", &cfg.regexes.password)?).into();
 
         let password_encoder: Arc<Argon2PasswordHasher> = Argon2PasswordHasher::default().into();
         let password_policy: Arc<_> = BadPasswordPolicy {
@@ -178,9 +180,9 @@ impl FromRef<IdentityState> for Arc<Auth> {
     }
 }
 
-/// 编译配置中的正则
-fn compile(pattern: &str) -> Result<Regex, String> {
-    Regex::new(pattern).map_err(|e| format!("regexes 不是合法正则：{e}"))
+/// 编译配置中的正则。`field` 让启动期错误能定位到具体配置项。
+fn compile(field: &'static str, pattern: &str) -> Result<Regex, String> {
+    Regex::new(pattern).map_err(|e| format!("regexes.{field} 不是合法正则：{e}"))
 }
 
 #[cfg(test)]
@@ -193,20 +195,20 @@ mod configured_spec_rules {
     const PASSWORD: &str = r"^[A-Za-z0-9@$!%*?&]{8,12}$";
 
     fn email() -> EmailSpec {
-        EmailSpec::new(compile(EMAIL).expect("email regex"))
+        EmailSpec::new(compile("email", EMAIL).expect("email regex"))
     }
 
     fn username() -> UsernameSpec {
-        UsernameSpec::new(compile(USERNAME).expect("username regex"))
+        UsernameSpec::new(compile("username", USERNAME).expect("username regex"))
     }
 
     fn password() -> PasswordSpec {
-        PasswordSpec::new(compile(PASSWORD).expect("password regex"))
+        PasswordSpec::new(compile("password", PASSWORD).expect("password regex"))
     }
 
     #[test]
     fn compile_error_names_the_config_field() {
-        let err = compile("[unclosed").unwrap_err();
+        let err = compile("username", "[unclosed").unwrap_err();
         assert!(err.contains("regexes.username"), "{err}");
     }
 

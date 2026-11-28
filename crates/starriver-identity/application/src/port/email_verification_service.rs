@@ -17,7 +17,7 @@ pub trait EmailVerificationService {
         code: &str,
     ) -> impl Future<Output = Result<bool, EmailVerificationError>> + Send;
 
-    /// 业务成功后消费验证码。只删除仍然匹配的那一个码，
+    /// 业务成功后消费验证码。
     /// 避免误删校验与消费之间新发的验证码。
     fn consume_code(
         &self,

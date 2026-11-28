@@ -41,7 +41,7 @@ where
         let (id, name) = category.into_parts();
         ActiveModel {
             id: Set(id),
-            name: Set(name),
+            name: Set(name.into_inner()),
             created_at: Set(OffsetDateTime::now_utc()),
             updated_at: NotSet,
         }
@@ -56,14 +56,10 @@ where
         conn: &T,
         category: Revision<Category>,
     ) -> Result<Category, RepositoryError> {
-        if !category.is_changed() {
-            return Ok(category.into_original());
-        }
-
         let (id, name) = category.into_modified().into_parts();
         ActiveModel {
             id: Unchanged(id),
-            name: Set(name),
+            name: Set(name.into_inner()),
             created_at: NotSet,
             updated_at: Set(OffsetDateTime::now_utc()),
         }

@@ -1,5 +1,5 @@
-use starriver_identity_domain::{error::DomainError, password_encoder::EncodeError};
-use starriver_shared_base::error::RepositoryError;
+use starriver_identity_domain::error::DomainError;
+use starriver_shared_base::{db::TxError, error::RepositoryError};
 use thiserror::Error;
 use tracing::error;
 
@@ -67,7 +67,7 @@ impl From<DomainError> for CtxError {
             | DomainError::UserDisabled
             | DomainError::UserDeleted => CtxError::AuthenticationFailed(e.to_string()),
             // 密码编码/校验是内部问题
-            DomainError::PasswordEncoding(_) | DomainError::PasswordVerification(_) => {
+            DomainError::PasswordHashing(_) | DomainError::PasswordVerification(_) => {
                 error!(error=%e, "password encoding error");
                 CtxError::Internal
             }
@@ -91,9 +91,13 @@ impl From<RepositoryError> for CtxError {
     }
 }
 
-impl From<EncodeError> for CtxError {
-    fn from(e: EncodeError) -> Self {
-        error!(error=%e, "password encoder error");
+impl TxError for CtxError {
+    fn from_tx_error(operation: &'static str, err: &dyn std::error::Error) -> Self {
+        error!(operation, error = %err, source = ?err.source(), "transaction failed");
         CtxError::Internal
+    }
+
+    fn on_rollback_error(err: &dyn std::error::Error) {
+        error!(error = %err, "rollback failed");
     }
 }

@@ -1,25 +1,29 @@
 use sea_orm::{
-    ColumnTrait, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder, SelectExt,
-    sea_query::NullOrdering,
+    ColumnTrait, ConnectionTrait, EntityTrait, Order, PaginatorTrait, QueryFilter, QueryOrder,
+    SelectExt, sea_query::NullOrdering,
 };
 use starriver_identity_application::{
     dto::user_dto::output::UserDetailDto, port::user_query::UserQuery,
 };
 use starriver_identity_domain::user::value_object::Email;
 use starriver_shared_base::{
+    db::Executor,
     dto::{OffsetPage, OffsetPageQuery},
     error::RepositoryError,
 };
-use starriver_shared_infra::{db::DefaultConnection, error_mapping::db_2_repo_error};
+use starriver_shared_infra::error_mapping::db_2_repo_error;
 
 use crate::port_out::persistence::po::user_po::{self, Column, Entity};
 
 pub struct DefaultUserQuery;
 
-impl UserQuery<DefaultConnection> for DefaultUserQuery {
+impl<T> UserQuery<T> for DefaultUserQuery
+where
+    T: Executor + ConnectionTrait,
+{
     async fn paginate(
         &self,
-        conn: &DefaultConnection,
+        conn: &T,
         q: OffsetPageQuery,
     ) -> Result<OffsetPage<UserDetailDto>, RepositoryError> {
         let paginator = Entity::find()
@@ -36,19 +40,13 @@ impl UserQuery<DefaultConnection> for DefaultUserQuery {
                 email: e.email,
                 status: e.status.into(),
                 password_locked_until: e.password_locked_until,
-                password_window_start: e.password_window_start,
-                password_attempts: e.password_attempts,
             })
             .collect::<Vec<_>>();
         let total_items = paginator.num_items().await.map_err(db_2_repo_error)?;
         Ok(OffsetPage::new(q.page, q.page_size, total_items, users))
     }
 
-    async fn exists_by_email(
-        &self,
-        conn: &DefaultConnection,
-        email: &Email,
-    ) -> Result<bool, RepositoryError> {
+    async fn exists_by_email(&self, conn: &T, email: &Email) -> Result<bool, RepositoryError> {
         Entity::find()
             .filter(user_po::Column::Email.eq(email.as_str()))
             .exists(conn)

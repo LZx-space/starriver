@@ -13,12 +13,13 @@ use starriver_blogging_application::{
     },
 };
 use starriver_blogging_domain::attachment::factory::AttachmentFactory;
-use starriver_shared_base::{dto::OffsetPage, random::duration_with_jitter};
-use starriver_shared_infra::{
-    cache::DefaultCache,
+use starriver_shared_base::{
     config::{Auth, Uploads},
-    db::DefaultConnection,
-    io::DefaultFileWriterFactory,
+    dto::OffsetPage,
+    random::duration_with_jitter,
+};
+use starriver_shared_infra::{
+    cache::DefaultCache, db::DefaultConnection, io::DefaultFileWriterFactory,
     upload_file::DefaultUploadLocationResolver,
 };
 use std::{sync::Arc, time::Duration};
@@ -32,7 +33,9 @@ use crate::{
             category_query::DefaultCategoryQuery, category_repository::DefaultCategoryRepository,
             post_query::DefaultPostQuery, post_repository::DefaultPostRepository,
         },
-        service::file_type_checker::DefaultFileTypeChecker,
+        service::{
+            attachment_storage::LocalAttachmentStorage, file_type_checker::DefaultFileTypeChecker,
+        },
     },
 };
 
@@ -40,7 +43,6 @@ type PostCreateInteractor = post::create_interactor::CreateInteractor<
     DefaultConnection,
     DefaultPostQuery,
     DefaultPostRepository,
-    DefaultCategoryRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
 >;
 
@@ -69,7 +71,6 @@ type PostSearchInteractor =
 type PostUpdateInteractor = post::update_interactor::UpdateInteractor<
     DefaultConnection,
     DefaultPostRepository,
-    DefaultCategoryRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
     DefaultCache<Uuid, Option<PostDetailDto>>,
 >;
@@ -109,8 +110,7 @@ type AttachmentInteractor = attachment_interactor::AttachmentInteractor<
     DefaultConnection,
     DefaultAttachmentRepository,
     DefaultFileTypeChecker,
-    DefaultFileWriterFactory,
-    DefaultUploadLocationResolver,
+    LocalAttachmentStorage<DefaultFileWriterFactory, DefaultUploadLocationResolver>,
 >;
 
 /// 应用的各个状态
@@ -159,7 +159,6 @@ impl BloggingState {
             conn.clone(),
             DefaultPostQuery::new(upload_location_resolver.clone()),
             DefaultPostRepository,
-            DefaultCategoryRepository,
             post_page_cache.clone(),
         )
         .into();
@@ -195,7 +194,6 @@ impl BloggingState {
         let post_update_interactor = PostUpdateInteractor::new(
             conn.clone(),
             DefaultPostRepository,
-            DefaultCategoryRepository,
             post_page_cache.clone(),
             post_item_cache.clone(),
         )
@@ -238,12 +236,13 @@ impl BloggingState {
         .into();
         /////////////////////////////////////////////////////////////////
 
+        let attachment_storage =
+            LocalAttachmentStorage::new(DefaultFileWriterFactory, upload_location_resolver.clone());
         let attachment_interactor = AttachmentInteractor::new(
             conn.clone(),
             DefaultAttachmentRepository,
             AttachmentFactory::new(DefaultFileTypeChecker {}),
-            DefaultFileWriterFactory,
-            upload_location_resolver.clone(),
+            attachment_storage,
         )
         .into();
 

@@ -2,11 +2,11 @@ use starriver_blogging_domain::post::value_object::{Content, Title};
 use starriver_shared_base::{
     authentication::principal::DefaultUser,
     cache::Cache,
-    db::{Connection, Revision, Transaction},
+    db::{Connection, Revision, with_transaction},
     dto::OffsetPage,
 };
 use time::OffsetDateTime;
-use tracing::{error, info};
+use tracing::info;
 use uuid::Uuid;
 
 use crate::{
@@ -15,40 +15,28 @@ use crate::{
         output::{PostDetailDto, PostExcerptDto},
     },
     error::CtxError,
-    port::{
-        category_repository::CategoryRepository, post_cache::PostPageKey,
-        post_repository::PostRepository,
-    },
+    port::{post_cache::PostPageKey, post_repository::PostRepository},
 };
 
-pub struct UpdateInteractor<Conn, PR, CR, PC, IC> {
+pub struct UpdateInteractor<Conn, PR, PC, IC> {
     conn: Conn,
     post_repo: PR,
-    category_repo: CR,
     page_cache: PC,
     item_cache: IC,
 }
 
-impl<Conn, PR, CR, PC, IC> UpdateInteractor<Conn, PR, CR, PC, IC>
+impl<Conn, PR, PC, IC> UpdateInteractor<Conn, PR, PC, IC>
 where
     Conn: Connection,
-    PR: PostRepository<Conn> + PostRepository<<Conn as Connection>::Transaction>,
-    CR: CategoryRepository<Conn> + CategoryRepository<<Conn as Connection>::Transaction>,
+    PR: PostRepository<Conn::Transaction>,
     PC: Cache<PostPageKey, OffsetPage<PostExcerptDto>>,
     IC: Cache<Uuid, Option<PostDetailDto>>,
 {
     /// 新建
-    pub fn new(
-        conn: Conn,
-        post_repo: PR,
-        category_repo: CR,
-        page_cache: PC,
-        item_cache: IC,
-    ) -> Self {
+    pub fn new(conn: Conn, post_repo: PR, page_cache: PC, item_cache: IC) -> Self {
         Self {
             conn,
             post_repo,
-            category_repo,
             page_cache,
             item_cache,
         }
@@ -66,62 +54,33 @@ where
             "updating post"
         );
 
-        if !self
-            .category_repo
-            .exists_by_id(&self.conn, cmd.category_id)
-            .await?
-        {
-            return Err(CtxError::NotFound(format!(
-                "Category [{}] not found",
-                cmd.category_id
-            )));
-        }
-
-        let tx = self.conn.begin().await.map_err(|e| {
-            error!(error = %e, "begin transaction failed");
-            CtxError::Internal
-        })?;
-        let result = async {
-            // 读-改-写必须留在同一事务内
-            let post = self.post_repo.find_by_id(&tx, id).await?;
-            let Some(mut found) = post else {
-                return Err(CtxError::NotFound(format!("Post [{}] not found", id)));
-            };
-
-            let original = found.clone();
+        with_transaction(&self.conn, async |tx| {
+            let mut post = self
+                .post_repo
+                .find_by_id(tx, id)
+                .await?
+                .ok_or_else(|| CtxError::NotFound(format!("Post [{}] not found", id)))?;
+            let original = post.clone();
 
             let title = Title::new(cmd.title)?;
             let content = Content::new(cmd.content)?;
-            found.update(title, content, cmd.category_id, cmd.attachments);
-            if !cmd.publish {
-                found.draft();
+            post.update(title, content, cmd.category_id, cmd.attachments);
+            if cmd.publish {
+                post.publish(OffsetDateTime::now_utc)?;
             } else {
-                found.publish(OffsetDateTime::now_utc)?;
+                post.draft();
             }
+
             self.post_repo
-                .update(&tx, Revision::new(original, found))
+                .update(tx, Revision::new(original, post))
                 .await
                 .map_err(CtxError::from)
-        }
-        .await;
+        })
+        .await?;
 
-        match result {
-            Ok(_) => {
-                tx.commit().await.map_err(|e| {
-                    error!(user_id=%operator.id, error=%e, "commit failed");
-                    CtxError::Internal
-                })?;
-                // 更新帖子后，清除所有帖子缓存
-                self.page_cache.invalidate_all();
-                self.item_cache.invalidate(&id).await;
-                Ok(())
-            }
-            Err(e) => {
-                if let Err(rb_err) = tx.rollback().await {
-                    error!(error = %rb_err, "rollback failed");
-                }
-                Err(e)
-            }
-        }
+        // 提交成功后，清除所有帖子缓存
+        self.page_cache.invalidate_all();
+        self.item_cache.invalidate(&id).await;
+        Ok(())
     }
 }

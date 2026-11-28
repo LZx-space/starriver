@@ -1,18 +1,13 @@
 use std::sync::Arc;
 
-use starriver_identity_domain::{
-    password_encoder::PasswordEncoder,
-    user::{
-        policy::BadPasswordPolicy,
-        specification::{PasswordSpec, UsernameSpec},
-        value_object::{RawPassword, Username},
-    },
+use starriver_identity_domain::user::{
+    policy::BadPasswordPolicy,
+    port::PasswordHasher,
+    specification::{PasswordSpec, UsernameSpec},
+    value_object::{RawPassword, Username},
 };
-use starriver_shared_base::{
-    db::{Connection, Revision},
-    error::RepositoryError,
-};
-use tracing::warn;
+use starriver_shared_base::db::Connection;
+use time::OffsetDateTime;
 
 use crate::{
     dto::user_dto::input::ChangeMyPasswordCmd,
@@ -20,22 +15,24 @@ use crate::{
     port::{security_event_port::SecurityEventPort, user_repository::UserRepository},
 };
 
-pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PE> {
+use super::common_persistence::save_user;
+
+pub struct ChangeMyPasswordInteractor<Conn, UR, SEP, PH> {
     conn: Conn,
     user_repo: UR,
     security_event_port: SEP,
     password_policy: Arc<BadPasswordPolicy>,
-    password_encoder: Arc<PE>,
+    password_hasher: Arc<PH>,
     username_spec: Arc<UsernameSpec>,
     password_spec: Arc<PasswordSpec>,
 }
 
-impl<Conn, UR, SEP, PE> ChangeMyPasswordInteractor<Conn, UR, SEP, PE>
+impl<Conn, UR, SEP, PH> ChangeMyPasswordInteractor<Conn, UR, SEP, PH>
 where
     Conn: Connection,
-    UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn> + Sync,
-    PE: PasswordEncoder + Send + Sync,
+    UR: UserRepository<Conn> + UserRepository<Conn::Transaction>,
+    SEP: SecurityEventPort<Conn::Transaction>,
+    PH: PasswordHasher,
 {
     /// 新建
     pub fn new(
@@ -43,7 +40,7 @@ where
         user_repo: UR,
         security_event_port: SEP,
         password_policy: Arc<BadPasswordPolicy>,
-        password_encoder: Arc<PE>,
+        password_hasher: Arc<PH>,
         username_spec: Arc<UsernameSpec>,
         password_spec: Arc<PasswordSpec>,
     ) -> Self {
@@ -52,7 +49,7 @@ where
             user_repo,
             security_event_port,
             password_policy,
-            password_encoder,
+            password_hasher,
             username_spec,
             password_spec,
         }
@@ -69,35 +66,34 @@ where
                 "New password and confirmation do not match".to_string(),
             ));
         }
-        let username = &Username::new(username, &self.username_spec)?;
-        let new_password = &RawPassword::new(&cmd.new_password, self.password_spec.as_ref())?;
+        let username = Username::new(username, &self.username_spec)?;
+        let new_password = RawPassword::new(&cmd.new_password, self.password_spec.as_ref())?;
 
         let mut user = self
             .user_repo
-            .find_by_username(&self.conn, username)
+            .find_by_username(&self.conn, &username)
             .await?
-            .ok_or(RepositoryError::NotFound("User not found".to_string()))?;
+            .ok_or(CtxError::NotFound(format!(
+                "User [{}] not found",
+                username.as_str()
+            )))?;
 
         let original = user.clone();
         let result = user.change_my_password(
-            cmd.cur_password.as_str(),
-            new_password,
+            &cmd.cur_password,
+            &new_password,
             self.password_policy.as_ref(),
-            self.password_encoder.as_ref(),
+            self.password_hasher.as_ref(),
+            OffsetDateTime::now_utc(),
         );
-        let events = user.take_events();
-        self.user_repo
-            .update(&self.conn, Revision::new(original, user))
-            .await?;
-        if !events.is_empty()
-            && let Err(e) = self
-                .security_event_port
-                .insert_many(&self.conn, events)
-                .await
-        {
-            warn!(username = %username.as_str(), err = %e, "insert user security events failed");
-        };
-
+        save_user(
+            &self.conn,
+            &self.user_repo,
+            &self.security_event_port,
+            original,
+            user,
+        )
+        .await?;
         result.map_err(CtxError::from)
     }
 }

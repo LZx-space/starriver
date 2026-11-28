@@ -1,6 +1,6 @@
 use sea_orm::{
-    ColumnTrait, Condition, DbBackend, EntityTrait, FromQueryResult, JoinType, Order,
-    PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait, Statement,
+    ColumnTrait, Condition, ConnectionTrait, DbBackend, EntityTrait, FromQueryResult, JoinType,
+    Order, PaginatorTrait, QueryFilter, QueryOrder, QuerySelect, RelationTrait, Statement,
     sea_query::NullOrdering,
 };
 use starriver_blogging_application::{
@@ -15,13 +15,13 @@ use starriver_blogging_application::{
 };
 use starriver_blogging_domain::post::value_object::PostState;
 use starriver_shared_base::{
+    db::Executor,
     dto::{IdName, OffsetPage},
     error::RepositoryError,
     upload_file::UploadLocationResolver,
 };
 use starriver_shared_infra::{
-    db::DefaultConnection, error_mapping::db_2_repo_error,
-    upload_file::DefaultUploadLocationResolver,
+    error_mapping::db_2_repo_error, upload_file::DefaultUploadLocationResolver,
 };
 use uuid::Uuid;
 
@@ -43,10 +43,13 @@ impl DefaultPostQuery {
     }
 }
 
-impl PostQuery<DefaultConnection> for DefaultPostQuery {
+impl<T> PostQuery<T> for DefaultPostQuery
+where
+    T: Executor + ConnectionTrait,
+{
     async fn paginate(
         &self,
-        conn: &DefaultConnection,
+        conn: &T,
         q: PageQuery,
     ) -> Result<OffsetPage<PostExcerptDto>, RepositoryError> {
         let mut select = Entity::find()
@@ -94,7 +97,7 @@ impl PostQuery<DefaultConnection> for DefaultPostQuery {
 
     async fn find_detail(
         &self,
-        conn: &DefaultConnection,
+        conn: &T,
         id: Uuid,
     ) -> Result<Option<PostDetailDto>, RepositoryError> {
         let post = Entity::find_by_id(id)
@@ -154,7 +157,7 @@ impl PostQuery<DefaultConnection> for DefaultPostQuery {
 
     async fn search(
         &self,
-        conn: &DefaultConnection,
+        conn: &T,
         q: SearchQuery,
     ) -> Result<OffsetPage<PostSearchDto>, RepositoryError> {
         if q.q.is_empty() {

@@ -1,14 +1,13 @@
 use std::sync::Arc;
 
-use starriver_identity_domain::{
-    password_encoder::PasswordEncoder,
-    user::{
-        specification::{EmailSpec, PasswordSpec},
-        value_object::{Email, RawPassword},
-    },
+use starriver_identity_domain::user::{
+    port::PasswordHasher,
+    specification::{EmailSpec, PasswordSpec},
+    value_object::{Email, RawPassword},
 };
-use starriver_shared_base::db::{Connection, Revision};
-use tracing::{error, warn};
+use starriver_shared_base::db::Connection;
+use time::OffsetDateTime;
+use tracing::warn;
 
 use crate::{
     dto::user_dto::input::ResetPasswordCmd,
@@ -18,27 +17,30 @@ use crate::{
         security_event_port::SecurityEventPort, user_query::UserQuery,
         user_repository::UserRepository,
     },
+    use_case::user::common_flow::VerificationCodeFlow,
 };
 
-pub struct ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PE> {
+use super::common_persistence::save_user;
+
+pub struct ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PH> {
     conn: Conn,
     user_query: UQ,
     user_repo: UR,
     security_event_port: SEP,
-    verification_code_service: VCS,
-    password_encoder: Arc<PE>,
+    verification_code_flow: VerificationCodeFlow<VCS>,
+    password_hasher: Arc<PH>,
     password_spec: Arc<PasswordSpec>,
     email_spec: Arc<EmailSpec>,
 }
 
-impl<Conn, UQ, UR, SEP, VCS, PE> ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PE>
+impl<Conn, UQ, UR, SEP, VCS, PH> ResetPasswordInteractor<Conn, UQ, UR, SEP, VCS, PH>
 where
     Conn: Connection,
     UQ: UserQuery<Conn>,
-    UR: UserRepository<Conn>,
-    SEP: SecurityEventPort<Conn>,
+    UR: UserRepository<Conn> + UserRepository<Conn::Transaction>,
+    SEP: SecurityEventPort<Conn::Transaction>,
     VCS: EmailVerificationService,
-    PE: PasswordEncoder,
+    PH: PasswordHasher,
 {
     /// 新建
     #[allow(clippy::too_many_arguments)]
@@ -47,18 +49,19 @@ where
         user_query: UQ,
         user_repo: UR,
         security_event_port: SEP,
-        verification_code_service: VCS,
-        password_encoder: Arc<PE>,
+        verification_code_srv: VCS,
+        password_hasher: Arc<PH>,
         password_spec: Arc<PasswordSpec>,
         email_spec: Arc<EmailSpec>,
     ) -> Self {
+        let verification_code_flow = VerificationCodeFlow::new(verification_code_srv);
         Self {
             conn,
             user_query,
             user_repo,
             security_event_port,
-            verification_code_service,
-            password_encoder,
+            verification_code_flow,
+            password_hasher,
             password_spec,
             email_spec,
         }
@@ -73,21 +76,14 @@ where
     /// * `email` - registered user's email.
     pub async fn send_verification_code(&self, email: &str) -> Result<(), CtxError> {
         let email = &Email::new(email, &self.email_spec)?;
-        let email = match self.user_query.exists_by_email(&self.conn, email).await {
-            Ok(true) => email,
-            Ok(false) => {
-                warn!(email = %email.as_str(), "account not found, skip sending code");
-                return Ok(());
-            }
-            Err(e) => {
-                error!(email = %email.as_str(), error = %e, "find user by email failed");
-                return Ok(());
-            }
-        };
-
-        if let Err(e) = self.verification_code_service.send_code(email).await {
-            error!(to = %email.as_str(), error = %e, "send verification email failed");
-        }
+        self.verification_code_flow
+            .send_code(email, async || {
+                self.user_query
+                    .exists_by_email(&self.conn, email)
+                    .await
+                    .map_err(CtxError::from)
+            })
+            .await;
         Ok(())
     }
 
@@ -107,57 +103,38 @@ where
                 "New password and confirmation do not match".to_owned(),
             ));
         }
-        let raw_password = &RawPassword::new(&cmd.new_password, &self.password_spec)?;
-        let email = &Email::new(&cmd.email, &self.email_spec)?;
-        // 先验码后查库：验证码无效时零 DB 访问，且“账号不存在”与“验证码错误”响应完全一致，防枚举
-        let matches = self
-            .verification_code_service
-            .check_code(email, &cmd.verification_code)
+        let raw_password = RawPassword::new(&cmd.new_password, &self.password_spec)?;
+        let email = Email::new(&cmd.email, &self.email_spec)?;
+        let code = cmd.verification_code;
+
+        let business = async || {
+            let Some(mut user) = self.user_repo.find_by_email(&self.conn, &email).await? else {
+                warn!(email = %email.as_str(), "account not found after code validation");
+                return Err(CtxError::NotFound(format!(
+                    "account [{}] not found",
+                    email.as_str()
+                )));
+            };
+
+            let original = user.clone();
+            user.reset_password(
+                &raw_password,
+                self.password_hasher.as_ref(),
+                OffsetDateTime::now_utc(),
+            )?;
+            save_user(
+                &self.conn,
+                &self.user_repo,
+                &self.security_event_port,
+                original,
+                user,
+            )
+            .await?;
+            Ok(())
+        };
+
+        self.verification_code_flow
+            .with_verification_code(&email, &code, business)
             .await
-            .map_err(|e| CtxError::internal("reset password", e))?;
-        if !matches {
-            return Err(CtxError::InvalidInput(
-                "Invalid verification code".to_owned(),
-            ));
-        }
-
-        let Some(mut user) = self.user_repo.find_by_email(&self.conn, email).await? else {
-            // 验证码有效却找不到账号：发码后账号被删除/更换邮箱
-            warn!(email = %email.as_str(), "account not found after code validation");
-            return Err(CtxError::InvalidInput(
-                "Invalid verification code".to_owned(),
-            ));
-        };
-
-        let origin = user.clone();
-        user.reset_password(raw_password, self.password_encoder.as_ref())?;
-        let events = user.take_events();
-        let updated = self
-            .user_repo
-            .update(&self.conn, Revision::new(origin, user))
-            .await;
-        if !events.is_empty()
-            && let Err(e) = self
-                .security_event_port
-                .insert_many(&self.conn, events)
-                .await
-        {
-            warn!(email = %email.as_str(), err = %e, "insert user security events failed");
-        };
-
-        match updated {
-            Ok(_) => {
-                // 业务提交成功后再消费验证码；消费失败只记日志
-                if let Err(e) = self
-                    .verification_code_service
-                    .consume_code(email, &cmd.verification_code)
-                    .await
-                {
-                    error!(email=%email.as_str(), error=%e, "consume verification code failed");
-                }
-                Ok(())
-            }
-            Err(e) => Err(CtxError::from(e)),
-        }
     }
 }

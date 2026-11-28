@@ -5,10 +5,10 @@ use uuid::Uuid;
 
 use crate::{
     error::DomainError,
-    password_encoder::PasswordEncoder,
     user::{
         event::{UserSecurityEvent, UserSecurityEventKind},
         policy::BadPasswordPolicy,
+        port::PasswordHasher,
         value_object::{
             AccountStatus, Email, HashedPassword, LoginAttemptState, RawPassword, Username,
         },
@@ -17,11 +17,12 @@ use crate::{
 
 // -----Aggregate Root User------------------------------------------------------
 /// The user aggregate. User is the aggregate root.
-#[derive(Clone, Getters, Dissolve, PartialEq)]
+#[derive(Clone, Getters, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct User {
     id: Uuid,
     username: Username,
+    #[getter(skip)]
     password: HashedPassword,
     email: Email,
     status: AccountStatus,
@@ -31,8 +32,15 @@ pub struct User {
 }
 
 impl User {
-    pub fn new(username: Username, password: HashedPassword, email: Email) -> Self {
-        Self {
+    pub fn register(
+        username: Username,
+        password: &RawPassword,
+        email: Email,
+        password_hasher: &impl PasswordHasher,
+    ) -> Result<Self, DomainError> {
+        let hashed = password_hasher.hash(password)?;
+        let password = HashedPassword::from_hashed(hashed)?;
+        Ok(Self {
             id: Uuid::now_v7(),
             username,
             password,
@@ -40,7 +48,7 @@ impl User {
             status: Default::default(),
             login_attempt_state: Default::default(),
             events: Default::default(),
-        }
+        })
     }
 
     pub fn from_persisted(
@@ -76,7 +84,6 @@ impl User {
 
     /// # Parameters
     ///
-    /// - `user`: 用户
     /// - `raw_password`: 原始密码，不用值类型，避免动态修改规则老密码无法传入
     ///
     /// # Returns
@@ -91,11 +98,11 @@ impl User {
         &mut self,
         raw_password: &str,
         password_policy: &BadPasswordPolicy,
-        password_encoder: &impl PasswordEncoder,
+        password_hasher: &impl PasswordHasher,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
-        let now = OffsetDateTime::now_utc();
         self.ensure_authenticatable(now)?;
-        let matches = self.password.verify(raw_password, password_encoder)?;
+        let matches = password_hasher.verify(raw_password, &self.password)?;
         if !matches {
             self.handle_bad_password_event(password_policy, now);
             return Err(DomainError::BadPassword);
@@ -107,39 +114,39 @@ impl User {
         Ok(())
     }
 
-    /// # params
+    /// # Params
+    ///
     /// - `cur_pwd` the current password of the user
     /// - `new_pwd` the new password that the user wants to use
     ///
-    /// # returns
+    /// # Returns
+    ///
     /// - `Ok(())` - password changed successfully
     /// - `Err(DomainError::UserDisabled)` - user is disabled or deleted
     /// - `Err(DomainError::UserLocked)` - user is locked
-    /// - `Err(DomainError::SamePassword)` - new password is same as current password
     /// - `Err(DomainError::BadPassword)` - incorrect current password
+    /// - `Err(DomainError::SamePassword)` - new password is same as current password
     /// - `Err(DomainError::InvalidPasswordFormat)` - invalid password format
     pub fn change_my_password(
         &mut self,
         cur_pwd: &str,
         new_pwd: &RawPassword,
         password_policy: &BadPasswordPolicy,
-        password_encoder: &impl PasswordEncoder,
+        password_hasher: &impl PasswordHasher,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
-        let now = OffsetDateTime::now_utc();
         self.ensure_authenticatable(now)?;
 
-        if cur_pwd == new_pwd.as_str() {
-            return Err(DomainError::SamePassword);
-        };
-
-        let matches = self.password.verify(cur_pwd, password_encoder)?;
+        let matches = password_hasher.verify(cur_pwd, &self.password)?;
         if !matches {
             self.handle_bad_password_event(password_policy, now);
             return Err(DomainError::BadPassword);
         }
-
-        let password = HashedPassword::from_raw(new_pwd, password_encoder)?;
-        self.password = password;
+        if cur_pwd == new_pwd.as_str() {
+            return Err(DomainError::SamePassword);
+        };
+        let hashed = password_hasher.hash(new_pwd)?;
+        self.password = HashedPassword::from_hashed(hashed)?;
         self.login_attempt_state.reset_password_attempts();
 
         let event = self.create_event(UserSecurityEventKind::PasswordChanged, now, None);
@@ -150,17 +157,14 @@ impl User {
     pub fn reset_password(
         &mut self,
         new_pwd: &RawPassword,
-        password_encoder: &impl PasswordEncoder,
+        password_hasher: &impl PasswordHasher,
+        now: OffsetDateTime,
     ) -> Result<(), DomainError> {
-        let password = HashedPassword::from_raw(new_pwd, password_encoder)?;
-        self.password = password;
+        let hashed = password_hasher.hash(new_pwd)?;
+        self.password = HashedPassword::from_hashed(hashed)?;
         self.login_attempt_state.reset_password_attempts();
 
-        let event = self.create_event(
-            UserSecurityEventKind::PasswordReset,
-            OffsetDateTime::now_utc(),
-            None,
-        );
+        let event = self.create_event(UserSecurityEventKind::PasswordReset, now, None);
         self.events.push(event);
         Ok(())
     }
@@ -225,7 +229,7 @@ impl User {
 }
 /////////////////////////////////////////////////////////////////////////////////////
 
-pub enum UnAuthenticatableKind {
+pub(crate) enum UnAuthenticatableKind {
     Disabled,
     Deleted,
     Locked,

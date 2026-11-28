@@ -161,7 +161,7 @@ pub enum CursorError {
 
 impl From<CursorError> for RepositoryError {
     fn from(value: CursorError) -> Self {
-        RepositoryError::InvalidData {
+        Self::InvalidData {
             detail: value.to_string(),
         }
     }

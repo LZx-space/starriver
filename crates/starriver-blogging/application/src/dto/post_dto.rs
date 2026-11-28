@@ -26,9 +26,7 @@ pub mod input {
 
     #[derive(Debug, Deserialize, Validate)]
     pub struct SaveOrUpdatePostCmd {
-        #[validate(length(min = 1, max = 50))]
         pub title: String,
-        #[validate(length(min = 1, max = 50000))]
         pub content: String,
         pub category_id: Uuid,
         pub attachments: Vec<Uuid>,

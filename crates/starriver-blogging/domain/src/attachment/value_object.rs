@@ -28,7 +28,7 @@ impl FileSize {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Extension(String);
 
 impl Extension {
@@ -45,7 +45,7 @@ impl Extension {
     }
 }
 
-#[derive(Debug, Clone, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct ClaimedExtension(String);
 
 impl ClaimedExtension {

@@ -1,11 +1,11 @@
-use starriver_blogging_domain::category::entity::Category;
+use starriver_blogging_domain::category::value_object::CategoryName;
 use starriver_shared_base::cache::{Cache, Invalidator};
 use starriver_shared_base::db::Connection;
 use starriver_shared_base::{authentication::principal::DefaultUser, db::Revision};
 use tracing::info;
 use uuid::Uuid;
 
-use crate::dto::category_dto::output::CategoryDetailDto;
+use crate::dto::category_dto::output::{CategoryDetailDto, CategoryDto};
 use crate::error::CtxError;
 use crate::port::category_cache::CategoryListKey;
 use crate::port::category_repository::CategoryRepository;
@@ -48,23 +48,26 @@ where
         operator: DefaultUser,
         id: Uuid,
         name: String,
-    ) -> Result<Category, CtxError> {
+    ) -> Result<CategoryDto, CtxError> {
         info!(
             user_id = %operator.id,
             category_id = %id,
             "updating category"
         );
+        let name = CategoryName::new(&name)?;
 
-        let category = self.repo.find_by_id(&self.conn, id).await?;
-        let Some(mut category) = category else {
-            return Err(CtxError::NotFound(format!("Category [{}] not found", id)));
-        };
+        let mut category = self
+            .repo
+            .find_by_id(&self.conn, id)
+            .await?
+            .ok_or_else(|| CtxError::NotFound(format!("Category [{}] not found", id)))?;
         let original = category.clone();
-        category.update(name)?;
+        category.update(name);
         let updated = self
             .repo
             .update(&self.conn, Revision::new(original, category))
-            .await?;
+            .await?
+            .into();
 
         // 更新成功后，缓存需要失效
         self.cache.invalidate_all();

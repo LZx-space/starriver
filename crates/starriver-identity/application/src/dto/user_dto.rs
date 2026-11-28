@@ -116,8 +116,6 @@ pub mod output {
         pub email: String,
         pub status: AccountStatus,
         pub password_locked_until: Option<OffsetDateTime>,
-        pub password_window_start: Option<OffsetDateTime>,
-        pub password_attempts: i16,
     }
 
     #[derive(Serialize)]

@@ -6,19 +6,21 @@ use starriver_identity_adapter::{
         persistence::{
             security_event_port::DefaultSecurityEventPort, user_repository::DefaultUserRepository,
         },
-        service::password_encoder::Argon2PasswordEncoder,
+        service::password_hasher::Argon2PasswordHasher,
     },
 };
-use starriver_shared_base::authentication::{
-    authentication_request::IdentifierPasswordRequest,
-    core::{
-        authentication_result::AuthenticationResult, authenticator::Authenticator,
-        error::AuthenticationError,
+use starriver_shared_base::{
+    authentication::{
+        authentication_request::IdentifierPasswordRequest,
+        core::{
+            authentication_result::AuthenticationResult, authenticator::Authenticator,
+            error::AuthenticationError,
+        },
+        principal::DefaultUser,
     },
-    principal::DefaultUser,
+    config::Auth,
 };
 use starriver_shared_infra::{
-    config::Auth,
     db::DefaultConnection,
     middleware::authentication::{
         default_impl::{
@@ -35,7 +37,7 @@ pub struct IdentifierPasswordAuthenticator {
             DefaultConnection,
             DefaultUserRepository,
             DefaultSecurityEventPort,
-            Argon2PasswordEncoder,
+            Argon2PasswordHasher,
         >,
     >,
 }

@@ -1,10 +1,7 @@
 use starriver_shared_base::authentication::core::error::AuthenticationError;
 use thiserror::Error;
 
-use crate::{
-    password_encoder::{EncodeError, VerifyError},
-    user::entity::UnAuthenticatableKind,
-};
+use crate::user::{entity::UnAuthenticatableKind, port::PasswordHasherError};
 
 #[derive(Debug, Error)]
 pub enum DomainError {
@@ -32,11 +29,11 @@ pub enum DomainError {
     #[error("密码错误")]
     BadPassword,
 
-    #[error(transparent)]
-    PasswordEncoding(#[from] EncodeError),
+    #[error("密码哈希失败")]
+    PasswordHashing(#[source] PasswordHasherError),
 
-    #[error(transparent)]
-    PasswordVerification(#[from] VerifyError),
+    #[error("密码校验失败")]
+    PasswordVerification(#[source] PasswordHasherError),
 }
 
 impl From<UnAuthenticatableKind> for DomainError {
@@ -45,6 +42,15 @@ impl From<UnAuthenticatableKind> for DomainError {
             UnAuthenticatableKind::Disabled => DomainError::UserDisabled,
             UnAuthenticatableKind::Deleted => DomainError::UserDeleted,
             UnAuthenticatableKind::Locked => DomainError::UserLocked,
+        }
+    }
+}
+
+impl From<PasswordHasherError> for DomainError {
+    fn from(value: PasswordHasherError) -> Self {
+        match value {
+            PasswordHasherError::Hashing(_) => DomainError::PasswordHashing(value),
+            PasswordHasherError::Verification(_) => DomainError::PasswordVerification(value),
         }
     }
 }
@@ -59,7 +65,7 @@ impl From<DomainError> for AuthenticationError {
             DomainError::InvalidPasswordFormat => AuthenticationError::InvalidPasswordFormat,
             DomainError::SamePassword => AuthenticationError::MalformedRequest,
             DomainError::BadPassword => AuthenticationError::BadPassword,
-            DomainError::PasswordEncoding(encode_error) => AuthenticationError::InnerError {
+            DomainError::PasswordHashing(encode_error) => AuthenticationError::InnerError {
                 message: encode_error.to_string(),
             },
             DomainError::PasswordVerification(verify_error) => AuthenticationError::InnerError {

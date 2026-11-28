@@ -1,10 +1,11 @@
 use starriver_blogging_domain::category::entity::Category;
+use starriver_blogging_domain::category::value_object::CategoryName;
 use starriver_shared_base::authentication::principal::DefaultUser;
 use starriver_shared_base::cache::Cache;
 use starriver_shared_base::db::Connection;
 use tracing::info;
 
-use crate::dto::category_dto::output::CategoryDetailDto;
+use crate::dto::category_dto::output::{CategoryDetailDto, CategoryDto};
 use crate::error::CtxError;
 use crate::port::category_cache::CategoryListKey;
 use crate::port::category_repository::CategoryRepository;
@@ -25,14 +26,19 @@ where
         Self { conn, repo, cache }
     }
 
-    pub async fn create(&self, operator: DefaultUser, name: String) -> Result<Category, CtxError> {
+    pub async fn create(
+        &self,
+        operator: DefaultUser,
+        name: String,
+    ) -> Result<CategoryDto, CtxError> {
         info!(
             user_id = %operator.id,
             category_name = %name,
             "creating category"
         );
-        let category = Category::new(name)?;
-        let created = self.repo.insert(&self.conn, category).await?;
+        let name = CategoryName::new(&name)?;
+        let category = Category::new(name);
+        let created = self.repo.insert(&self.conn, category).await?.into();
         // 插入成功后，缓存需要失效
         self.cache.invalidate_all();
         Ok(created)

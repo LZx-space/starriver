@@ -1,7 +1,7 @@
-use starriver_blogging_domain::category::entity::Category;
 use starriver_shared_base::db::Connection;
 use uuid::Uuid;
 
+use crate::dto::category_dto::output::CategoryDto;
 use crate::error::CtxError;
 use crate::port::category_repository::CategoryRepository;
 
@@ -19,10 +19,11 @@ where
         Self { conn, repo }
     }
 
-    pub async fn find(&self, id: Uuid) -> Result<Category, CtxError> {
+    pub async fn find(&self, id: Uuid) -> Result<CategoryDto, CtxError> {
         self.repo
             .find_by_id(&self.conn, id)
             .await?
+            .map(CategoryDto::from)
             .ok_or_else(|| CtxError::NotFound(format!("Category [{}] not found", id)))
     }
 }

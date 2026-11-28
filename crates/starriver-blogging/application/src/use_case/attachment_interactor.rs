@@ -1,170 +1,110 @@
 use std::path::Path;
 
 use starriver_blogging_domain::attachment::{
-    entity::Attachment,
     factory::AttachmentFactory,
     file_type_checker::FileTypeChecker,
     value_object::{ClaimedExtension, FileSize},
 };
-use starriver_shared_base::{
-    db::{Connection, Transaction},
-    io::{
-        CopyStreamError, FileAsyncWriter, FileWriterFactory, NamedAsyncReader,
-        copy_stream_with_hook,
-    },
-    upload_file::UploadLocationResolver,
-};
-use tracing::{error, info, warn};
-use uuid::Uuid;
+use starriver_shared_base::{db::Connection, io::NamedAsyncReader};
+use tracing::info;
 
 use crate::{
-    dto::attachment_dto::output::AttachmentDto, error::CtxError,
-    port::attachment_repository::AttachmentRepository,
+    dto::attachment_dto::output::AttachmentDto,
+    error::CtxError,
+    port::{
+        attachment_repository::AttachmentRepository,
+        attachment_storage::{AttachmentStorage, StagingPolicy},
+    },
 };
 
-pub struct AttachmentInteractor<Conn, R, FC, FWF, ULR> {
+pub struct AttachmentInteractor<Conn, R, FC, AS> {
     conn: Conn,
     repo: R,
-    attachment_factory: AttachmentFactory<FC>,
-    file_writer_factory: FWF,
-    upload_location_resolver: ULR,
+    factory: AttachmentFactory<FC>,
+    storage: AS,
 }
 
-impl<Conn, R, FC, FWF, ULR> AttachmentInteractor<Conn, R, FC, FWF, ULR>
+impl<Conn, R, FC, AS> AttachmentInteractor<Conn, R, FC, AS>
 where
     Conn: Connection,
-    R: AttachmentRepository<Conn> + AttachmentRepository<<Conn as Connection>::Transaction>,
+    R: AttachmentRepository<Conn>,
     FC: FileTypeChecker,
-    FWF: FileWriterFactory,
-    ULR: UploadLocationResolver,
+    AS: AttachmentStorage,
 {
-    pub fn new(
-        conn: Conn,
-        repo: R,
-        attachment_factory: AttachmentFactory<FC>,
-        file_writer_factory: FWF,
-        upload_location_resolver: ULR,
-    ) -> Self {
+    pub fn new(conn: Conn, repo: R, factory: AttachmentFactory<FC>, storage: AS) -> Self {
         Self {
             conn,
             repo,
-            attachment_factory,
-            file_writer_factory,
-            upload_location_resolver,
+            factory,
+            storage,
         }
     }
 
     pub async fn upload(
         &self,
-        mut async_reader: impl NamedAsyncReader,
+        async_reader: impl NamedAsyncReader,
     ) -> Result<AttachmentDto, CtxError> {
-        let file_name = async_reader.file_name();
-        let file_claimed_ext = Path::new(&file_name)
-            .extension()
-            .and_then(|e| e.to_str())
-            .unwrap_or_default();
-        let claimed_extension = ClaimedExtension::new(file_claimed_ext).map_err(CtxError::from)?;
+        let file_name = async_reader.file_name().to_string();
+        let claimed_extension = ClaimedExtension::new(
+            Path::new(&file_name)
+                .extension()
+                .and_then(|e| e.to_str())
+                .unwrap_or_default(),
+        )
+        .map_err(CtxError::from)?;
         info!(file_name = %file_name, "upload attachment");
 
-        let tx = self.conn.begin().await.map_err(|e| {
-            error!(error = %e, "begin transaction failed");
-            CtxError::Internal
-        })?;
-
-        let temp_file_path = self
-            .upload_location_resolver
-            .temp_file_path(&Uuid::now_v7());
-        info!(temp_file_path = ?temp_file_path, "upload attachment, create temp file");
-        let mut async_writer = self.file_writer_factory.create(&temp_file_path).await?;
-
-        let inner_result: Result<Attachment, CtxError> = async {
-            let mut buf = [0u8; 8 * 1024];
-            let mut magic_checker_buf = vec![0u8; FC::MAGIC_HEADER_MAX_BYTES];
-            let mut magic_filled = 0usize; // 已收集的字节数
-            let total = copy_stream_with_hook(
-                &mut async_reader,
-                &mut async_writer,
-                &mut buf,
-                |chunk, written| {
-                    // 未收满时，从本块继续收集 MIME 头
-                    if magic_filled < FC::MAGIC_HEADER_MAX_BYTES {
-                        let remaining = FC::MAGIC_HEADER_MAX_BYTES - magic_filled;
-                        let to_copy = chunk.len().min(remaining);
-                        magic_checker_buf[magic_filled..magic_filled + to_copy]
-                            .copy_from_slice(&chunk[..to_copy]);
-                        magic_filled += to_copy;
-                    }
-
-                    // 超限立即中止：返回 Err 时本块不会被写入
-                    if !FileSize::allows(written as i64, chunk.len() as i64) {
-                        return Err(CtxError::PayloadTooLarge(format!(
-                            "Attachment size {} bytes exceeds the maximum allowed size of {} bytes",
-                            written + chunk.len() as u64,
-                            FileSize::MAX_SIZE
-                        )));
-                    }
-                    Ok(())
+        // 1. 文件阶段：暂存到存储后端，不占用数据库事务
+        let staged = self
+            .storage
+            .stage(
+                async_reader,
+                StagingPolicy {
+                    max_size: FileSize::MAX_SIZE,
+                    header_len: FC::MAGIC_HEADER_MAX_BYTES,
                 },
             )
             .await
-            .map_err(|e| match e {
-                CopyStreamError::Reader(e) => e.into(),
-                CopyStreamError::Writer(e) => e.into(),
-                CopyStreamError::Hook(e) => e,
-            })?;
+            .map_err(CtxError::from)?;
 
-            info!(file_size = %total, "upload attachment, stream copied");
-            let file_size = FileSize::new(total as i64)?;
+        // 内容校验仍属于领域：存储只回传文件头前缀
+        let built = FileSize::new(staged.size())
+            .map_err(CtxError::from)
+            .and_then(|file_size| {
+                self.factory
+                    .create(staged.header_prefix(), claimed_extension, file_size)
+                    .map_err(CtxError::from)
+            });
 
-            let attachment =
-                self.attachment_factory
-                    .create(&magic_checker_buf, claimed_extension, file_size)?;
-            let attachment = self.repo.insert(&tx, attachment).await?;
-            Ok(attachment)
-        }
-        .await;
-
-        match inner_result {
-            Ok(attachment) => {
-                tx.commit().await.map_err(|e| {
-                    error!(error = %e, "upload attachment, commit transaction failed");
-                    CtxError::Internal
-                })?;
-                let file_name = attachment.file_name();
-                let file_path = self.upload_location_resolver.file_path(&file_name);
-                info!(
-                    temp_file_path = ?temp_file_path,
-                    target_file_path = ?file_path,
-                    "upload attachment, renaming temp file to final location"
-                );
-                async_writer.rename(file_path).await.map_err(|e| {
-                    error!(
-                        error = %e,
-                        attachment_id = %attachment.id(),
-                        temp_file_path = ?temp_file_path,
-                        "upload attachment, rename failed after commit; orphan temp file + db record"
-                    );
-                    e
-                })?;
-                let url = self.upload_location_resolver.url(&file_name);
-                Ok(AttachmentDto {
-                    id: *attachment.id(),
-                    file_name,
-                    url,
-                })
-            }
+        let attachment = match built {
+            Ok(attachment) => attachment,
             Err(err) => {
-                if let Err(cleanup_err) = async_writer.remove().await {
-                    warn!(
-                        error = %cleanup_err,
-                        "failed to remove temp file after upload failure"
-                    );
-                }
-                if let Err(rb_err) = tx.rollback().await {
-                    error!(error = %rb_err, "rollback failed");
-                }
-                Err(err)
+                self.storage.discard(&staged).await;
+                return Err(err);
             }
-        }
+        };
+
+        // 2. 数据库阶段
+        let attachment = match self.repo.insert(&self.conn, attachment).await {
+            Ok(attachment) => attachment,
+            Err(err) => {
+                self.storage.discard(&staged).await;
+                return Err(CtxError::from(err));
+            }
+        };
+
+        // 3. 定稿：提交后才对外可见
+        let file_name = attachment.file_name();
+        let url = self
+            .storage
+            .finalize(&staged, &file_name)
+            .await
+            .map_err(CtxError::from)?;
+
+        Ok(AttachmentDto {
+            id: *attachment.id(),
+            file_name,
+            url,
+        })
     }
 }

@@ -7,7 +7,7 @@ use striptags::strip_tags;
 
 use crate::shared_error::DomainError;
 
-#[derive(Clone, Default, Debug, PartialEq, Eq, Serialize)]
+#[derive(Clone, Default, Serialize)]
 #[serde(rename_all = "snake_case")]
 pub enum PostState {
     #[default]
@@ -28,13 +28,17 @@ impl Display for PostState {
 
 //////////////////////////////////////////////////////////////
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone)]
 pub struct Title(pub(crate) String);
 
 impl Title {
     pub fn new(value: String) -> Result<Self, DomainError> {
         const MAX_LENGTH: usize = 50; // same with table ddl
-        let value = clean(&value);
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(DomainError::PostTitleIsEmpty);
+        }
+        let value = clean(value);
         if value.chars().count() > MAX_LENGTH {
             return Err(DomainError::PostTitleTooLong(value));
         }
@@ -56,13 +60,17 @@ impl Display for Title {
     }
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct Content(pub(crate) String);
 
 impl Content {
     pub fn new(value: String) -> Result<Self, DomainError> {
         const MAX_LENGTH: usize = 50000;
-        let value = clean(&value);
+        let value = value.trim();
+        if value.is_empty() {
+            return Err(DomainError::PostContentIsEmpty);
+        }
+        let value = clean(value);
         if value.chars().count() > MAX_LENGTH {
             return Err(DomainError::PostContentTooLong(value));
         }

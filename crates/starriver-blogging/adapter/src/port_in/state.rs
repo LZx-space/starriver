@@ -5,7 +5,7 @@ use starriver_blogging_application::{
         category_dto::output::CategoryDetailDto,
         post_dto::output::{PostDetailDto, PostExcerptDto},
     },
-    port::{category_cache::CategoryListKey, post_cache::PostPageKey},
+    port::{category_list_cache::CategoryListKey, post_cache::PostPageKey},
     use_case::{
         attachment_interactor,
         category::{self},
@@ -76,28 +76,13 @@ type PostUpdateInteractor = post::update_interactor::UpdateInteractor<
 >;
 ///////////////////////////////////////////////////////////////////////////////
 
-type CategoryCreateInteractor = category::create_interactor::CreateInteractor<
-    DefaultConnection,
-    DefaultCategoryRepository,
-    DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
->;
-
-type CategoryDeleteInteractor = category::delete_interactor::DeleteInteractor<
-    DefaultConnection,
-    DefaultCategoryRepository,
-    DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
->;
-
-type CategoryFindInteractor =
-    category::find_interactor::FindInteractor<DefaultConnection, DefaultCategoryRepository>;
-
-type CategoryListInteractor = category::list_interactor::ListInteractor<
+type CategoryQueryInteractor = category::query_interactor::CategoryQueryInteractor<
     DefaultConnection,
     DefaultCategoryQuery,
     DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
 >;
 
-type CategoryUpdateInteractor = category::update_interactor::UpdateInteractor<
+type CategoryCommandInteractor = category::command_interactor::CategoryCommandInteractor<
     DefaultConnection,
     DefaultCategoryRepository,
     DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
@@ -127,11 +112,8 @@ pub struct BloggingState {
     pub post_search_interactor: Arc<PostSearchInteractor>,
     pub post_update_interactor: Arc<PostUpdateInteractor>,
     /////////////////////////////////////////////////////////////////
-    pub category_create_interactor: Arc<CategoryCreateInteractor>,
-    pub category_delete_interactor: Arc<CategoryDeleteInteractor>,
-    pub category_find_interactor: Arc<CategoryFindInteractor>,
-    pub category_list_interactor: Arc<CategoryListInteractor>,
-    pub category_update_interactor: Arc<CategoryUpdateInteractor>,
+    pub category_query_interactor: Arc<CategoryQueryInteractor>,
+    pub category_command_interactor: Arc<CategoryCommandInteractor>,
     /////////////////////////////////////////////////////////////////
     pub attachment_interactor: Arc<AttachmentInteractor>,
 }
@@ -202,31 +184,14 @@ impl BloggingState {
 
         let category_list_cache = DefaultCache::new(1, cache_jitter_ttl(cache_cfg));
 
-        let category_create_interactor = CategoryCreateInteractor::new(
-            conn.clone(),
-            DefaultCategoryRepository,
-            category_list_cache.clone(),
-        )
-        .into();
-
-        let category_delete_interactor = CategoryDeleteInteractor::new(
-            conn.clone(),
-            DefaultCategoryRepository,
-            category_list_cache.clone(),
-        )
-        .into();
-
-        let category_find_interactor =
-            CategoryFindInteractor::new(conn.clone(), DefaultCategoryRepository).into();
-
-        let category_list_interactor = CategoryListInteractor::new(
+        let category_query_interactor = CategoryQueryInteractor::new(
             conn.clone(),
             DefaultCategoryQuery,
             category_list_cache.clone(),
         )
         .into();
 
-        let category_update_interactor = CategoryUpdateInteractor::new(
+        let category_command_interactor = CategoryCommandInteractor::new(
             conn.clone(),
             DefaultCategoryRepository,
             category_list_cache.clone(),
@@ -256,11 +221,8 @@ impl BloggingState {
             post_paginate_interactor,
             post_search_interactor,
             post_update_interactor,
-            category_create_interactor,
-            category_delete_interactor,
-            category_find_interactor,
-            category_list_interactor,
-            category_update_interactor,
+            category_query_interactor,
+            category_command_interactor,
             attachment_interactor,
         })
     }

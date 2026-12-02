@@ -3,16 +3,16 @@ use starriver_shared_base::db::Connection;
 
 use crate::dto::category_dto::output::CategoryDetailDto;
 use crate::error::CtxError;
-use crate::port::category_cache::{CACHE_KEY_CATEGORY_LIST, CategoryListKey};
-use crate::port::category_query::CategoryQuery;
+use crate::port::category_list_cache::{CACHE_KEY_CATEGORY_LIST, CategoryListKey};
+use crate::port::category_list_query::CategoryQuery;
 
-pub struct ListInteractor<Conn, Q, C> {
+pub struct CategoryQueryInteractor<Conn, Q, C> {
     conn: Conn,
     query: Q,
     cache: C,
 }
 
-impl<Conn, Q, C> ListInteractor<Conn, Q, C>
+impl<Conn, Q, C> CategoryQueryInteractor<Conn, Q, C>
 where
     Conn: Connection,
     Q: CategoryQuery<Conn>,

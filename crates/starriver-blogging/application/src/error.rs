@@ -53,7 +53,11 @@ impl From<DomainError> for CtxError {
             | DomainError::PostCategoryTooLong(_)
             | DomainError::PostContentTooLong(_)
             | DomainError::AttachmentExtensionInvalid(_)
-            | DomainError::AttachmentFileSizeInvalid(_) => CtxError::InvalidInput(e.to_string()),
+            | DomainError::AttachmentFileSizeInvalid(_)
+            | DomainError::CategoryNameDuplicate
+            | DomainError::CategoryNotFound(_)
+            | DomainError::DisplayOrderInvalid
+            | DomainError::CategoryLimitExceeded => CtxError::InvalidInput(e.to_string()),
         }
     }
 }

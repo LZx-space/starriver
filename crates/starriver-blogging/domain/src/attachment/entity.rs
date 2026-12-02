@@ -3,6 +3,7 @@ use uuid::Uuid;
 
 use crate::attachment::value_object::{Extension, FileSize};
 
+/// Aggregate Root
 #[derive(Clone, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct Attachment {

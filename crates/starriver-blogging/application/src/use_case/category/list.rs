@@ -6,13 +6,13 @@ use crate::error::CtxError;
 use crate::port::category_list_cache::{CACHE_KEY_CATEGORY_LIST, CategoryListKey};
 use crate::port::category_list_query::CategoryQuery;
 
-pub struct CategoryQueryInteractor<Conn, Q, C> {
+pub struct CategoryListInteractor<Conn, Q, C> {
     conn: Conn,
     query: Q,
     cache: C,
 }
 
-impl<Conn, Q, C> CategoryQueryInteractor<Conn, Q, C>
+impl<Conn, Q, C> CategoryListInteractor<Conn, Q, C>
 where
     Conn: Connection,
     Q: CategoryQuery<Conn>,

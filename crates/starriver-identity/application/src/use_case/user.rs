@@ -1,6 +1,6 @@
-pub mod change_my_password_interactor;
+pub mod change_my_password;
 pub(crate) mod common_flow;
 pub(crate) mod common_persistence;
-pub mod paginate_interactor;
-pub mod register_interactor;
-pub mod reset_password_interactor;
+pub mod paginate;
+pub mod register;
+pub mod reset_password;

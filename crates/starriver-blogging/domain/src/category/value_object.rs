@@ -31,20 +31,20 @@ impl CategoryName {
 }
 
 #[derive(Clone, Default, PartialEq, Eq)]
-pub struct DisplayOrder(u32);
+pub struct DisplayOrder(i32);
 
 impl DisplayOrder {
-    pub fn new(value: u32) -> Result<Self, DomainError> {
+    pub fn new(value: i32) -> Result<Self, DomainError> {
         if value == 0 {
             return Err(DomainError::DisplayOrderInvalid);
         }
         Ok(Self(value))
     }
 
-    pub fn from_persisted(value: u32) -> Self {
+    pub fn from_persisted(value: i32) -> Self {
         Self(value)
     }
-    pub fn into_inner(&self) -> u32 {
+    pub fn into_inner(&self) -> i32 {
         self.0
     }
 }

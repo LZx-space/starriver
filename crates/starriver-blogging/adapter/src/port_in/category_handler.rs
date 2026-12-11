@@ -11,7 +11,7 @@ use uuid::Uuid;
 use crate::{api_error::ApiError, port_in::state::BloggingState};
 
 pub async fn list(state: State<BloggingState>) -> Result<impl IntoResponse, ApiError> {
-    let categories = state.category_query_interactor.list().await?;
+    let categories = state.category_list_interactor.list().await?;
     Ok(Json(categories))
 }
 
@@ -21,7 +21,7 @@ pub async fn create(
     Json(cmd): Json<CreateOrRenameCategoryCmd>,
 ) -> Result<impl IntoResponse, ApiError> {
     let created = state
-        .category_command_interactor
+        .category_create_interactor
         .create(user.into(), cmd.name)
         .await?;
     Ok(Json(created))
@@ -34,7 +34,7 @@ pub async fn rename(
     Json(cmd): Json<CreateOrRenameCategoryCmd>,
 ) -> Result<impl IntoResponse, ApiError> {
     state
-        .category_command_interactor
+        .category_rename_interactor
         .rename(user.into(), id, cmd.name)
         .await?;
     Ok(Json(()))
@@ -47,7 +47,7 @@ pub async fn move_to(
     Json(cmd): Json<MovePositionCmd>,
 ) -> Result<impl IntoResponse, ApiError> {
     state
-        .category_command_interactor
+        .category_move_interactor
         .move_to(user.into(), id, cmd)
         .await?;
     Ok(Json(()))
@@ -59,7 +59,7 @@ pub async fn delete(
     Path(id): Path<Uuid>,
 ) -> Result<impl IntoResponse, ApiError> {
     state
-        .category_command_interactor
+        .category_delete_interactor
         .delete(user.into(), id)
         .await?;
     Ok(Json(()))

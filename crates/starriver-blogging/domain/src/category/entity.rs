@@ -37,7 +37,7 @@ impl CategoryList {
     }
 
     pub fn move_to(&mut self, id: Uuid, pos: Position) -> Result<(), DomainError> {
-        let from = self.index_of(id)?;
+        let from = self.index_of(&id)?;
         // 两个校验都在修改之前：任何 Err 都不会留下被删掉的元素
         let raw = self.resolve_index(&pos)?;
         // raw 基于原序列；移除 from 后，原序列中位于其后的位置整体左移 1
@@ -50,14 +50,14 @@ impl CategoryList {
     }
 
     pub fn remove(&mut self, id: Uuid) -> Result<(), DomainError> {
-        let idx = self.index_of(id)?;
+        let idx = self.index_of(&id)?;
         self.categories.remove(idx);
         self.resequence();
         Ok(())
     }
 
     pub fn rename(&mut self, id: Uuid, name: CategoryName) -> Result<(), DomainError> {
-        let idx = self.index_of(id)?;
+        let idx = self.index_of(&id)?;
         self.ensure_name_unique(&name, Some(id))?;
         self.categories[idx].rename(name);
         Ok(())
@@ -67,15 +67,15 @@ impl CategoryList {
 
     fn resequence(&mut self) {
         for (i, c) in self.categories.iter_mut().enumerate() {
-            c.set_order(DisplayOrder::from_persisted((i + 1) as u32));
+            c.set_order(DisplayOrder::from_persisted((i + 1) as i32));
         }
     }
 
     fn resolve_index(&self, pos: &Position) -> Result<usize, DomainError> {
         Ok(match pos {
             Position::Start => 0,
-            Position::Before(id) => self.index_of(*id)?,
-            Position::After(id) => self.index_of(*id)? + 1,
+            Position::Before(id) => self.index_of(id)?,
+            Position::After(id) => self.index_of(id)? + 1,
         })
     }
 
@@ -96,11 +96,11 @@ impl CategoryList {
         }
     }
 
-    fn index_of(&self, id: Uuid) -> Result<usize, DomainError> {
+    fn index_of(&self, id: &Uuid) -> Result<usize, DomainError> {
         self.categories
             .iter()
-            .position(|c| *c.id() == id)
-            .ok_or(DomainError::CategoryNotFound(id))
+            .position(|c| c.id() == id)
+            .ok_or(DomainError::CategoryNotFound(*id))
     }
 }
 
@@ -121,7 +121,7 @@ impl Category {
         }
     }
 
-    pub fn from_persisted(id: Uuid, name: String, order: u32) -> Self {
+    pub fn from_persisted(id: Uuid, name: String, order: i32) -> Self {
         let name = CategoryName::from_persisted(name);
         let order = DisplayOrder::from_persisted(order);
         Self { id, name, order }
@@ -145,7 +145,7 @@ mod move_to_tests {
         let categories = ids
             .iter()
             .enumerate()
-            .map(|(i, id)| Category::from_persisted(*id, format!("n{i}"), (i + 1) as u32))
+            .map(|(i, id)| Category::from_persisted(*id, format!("n{i}"), (i + 1) as i32))
             .collect();
         (CategoryList::from_persisted(categories), ids)
     }
@@ -154,7 +154,7 @@ mod move_to_tests {
         list.categories.iter().map(|c| *c.id()).collect()
     }
 
-    fn orders_of(list: &CategoryList) -> Vec<u32> {
+    fn orders_of(list: &CategoryList) -> Vec<i32> {
         list.categories
             .iter()
             .map(|c| c.order().into_inner())

@@ -6,11 +6,7 @@ use starriver_blogging_application::{
         post_dto::output::{PostDetailDto, PostExcerptDto},
     },
     port::{category_list_cache::CategoryListKey, post_cache::PostPageKey},
-    use_case::{
-        attachment_interactor,
-        category::{self},
-        post,
-    },
+    use_case::{attachment_upload, category, post},
 };
 use starriver_blogging_domain::attachment::factory::AttachmentFactory;
 use starriver_shared_base::{
@@ -39,36 +35,35 @@ use crate::{
     },
 };
 
-type PostCreateInteractor = post::create_interactor::CreateInteractor<
+type PostCreateInteractor = post::create::CreateInteractor<
     DefaultConnection,
     DefaultPostQuery,
     DefaultPostRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
 >;
 
-type PostDeleteInteractor = post::delete_interactor::DeleteInteractor<
+type PostDeleteInteractor = post::delete::DeleteInteractor<
     DefaultConnection,
     DefaultPostRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
     DefaultCache<Uuid, Option<PostDetailDto>>,
 >;
 
-type PostFindInteractor = post::find_interactor::FindInteractor<
+type PostFindInteractor = post::find_by_id::FindInteractor<
     DefaultConnection,
     DefaultPostQuery,
     DefaultCache<Uuid, Option<PostDetailDto>>,
 >;
 
-type PostPaginateInteractor = post::paginate_interactor::PaginateInteractor<
+type PostPaginateInteractor = post::paginate::PaginateInteractor<
     DefaultConnection,
     DefaultPostQuery,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
 >;
 
-type PostSearchInteractor =
-    post::search_interactor::SearchInteractor<DefaultConnection, DefaultPostQuery>;
+type PostSearchInteractor = post::search::SearchInteractor<DefaultConnection, DefaultPostQuery>;
 
-type PostUpdateInteractor = post::update_interactor::UpdateInteractor<
+type PostUpdateInteractor = post::update::UpdateInteractor<
     DefaultConnection,
     DefaultPostRepository,
     DefaultCache<PostPageKey, OffsetPage<PostExcerptDto>>,
@@ -76,13 +71,31 @@ type PostUpdateInteractor = post::update_interactor::UpdateInteractor<
 >;
 ///////////////////////////////////////////////////////////////////////////////
 
-type CategoryQueryInteractor = category::query_interactor::CategoryQueryInteractor<
+type CategoryCreateInteractor = category::create::CategoryCreateInteractor<
+    DefaultConnection,
+    DefaultCategoryRepository,
+    DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
+>;
+
+type CategoryDeleteInteractor = category::delete::CategoryDeleteInteractor<
+    DefaultConnection,
+    DefaultCategoryRepository,
+    DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
+>;
+
+type CategoryListInteractor = category::list::CategoryListInteractor<
     DefaultConnection,
     DefaultCategoryQuery,
     DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
 >;
 
-type CategoryCommandInteractor = category::command_interactor::CategoryCommandInteractor<
+type CategoryMoveInteractor = category::move_to::CategoryMoveInteractor<
+    DefaultConnection,
+    DefaultCategoryRepository,
+    DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
+>;
+
+type CategoryRenameInteractor = category::rename::CategoryRenameInteractor<
     DefaultConnection,
     DefaultCategoryRepository,
     DefaultCache<CategoryListKey, Vec<CategoryDetailDto>>,
@@ -91,7 +104,7 @@ type CategoryCommandInteractor = category::command_interactor::CategoryCommandIn
 >;
 //////////////////////////////////////////////////////////////////////////////
 
-type AttachmentInteractor = attachment_interactor::AttachmentInteractor<
+type AttachmentInteractor = attachment_upload::AttachmentInteractor<
     DefaultConnection,
     DefaultAttachmentRepository,
     DefaultFileTypeChecker,
@@ -112,8 +125,11 @@ pub struct BloggingState {
     pub post_search_interactor: Arc<PostSearchInteractor>,
     pub post_update_interactor: Arc<PostUpdateInteractor>,
     /////////////////////////////////////////////////////////////////
-    pub category_query_interactor: Arc<CategoryQueryInteractor>,
-    pub category_command_interactor: Arc<CategoryCommandInteractor>,
+    pub category_create_interactor: Arc<CategoryCreateInteractor>,
+    pub category_delete_interactor: Arc<CategoryDeleteInteractor>,
+    pub category_list_interactor: Arc<CategoryListInteractor>,
+    pub category_move_interactor: Arc<CategoryMoveInteractor>,
+    pub category_rename_interactor: Arc<CategoryRenameInteractor>,
     /////////////////////////////////////////////////////////////////
     pub attachment_interactor: Arc<AttachmentInteractor>,
 }
@@ -184,14 +200,35 @@ impl BloggingState {
 
         let category_list_cache = DefaultCache::new(1, cache_jitter_ttl(cache_cfg));
 
-        let category_query_interactor = CategoryQueryInteractor::new(
+        let category_create_interactor = CategoryCreateInteractor::new(
+            conn.clone(),
+            DefaultCategoryRepository,
+            category_list_cache.clone(),
+        )
+        .into();
+
+        let category_delete_interactor = CategoryDeleteInteractor::new(
+            conn.clone(),
+            DefaultCategoryRepository,
+            category_list_cache.clone(),
+        )
+        .into();
+
+        let category_list_interactor = CategoryListInteractor::new(
             conn.clone(),
             DefaultCategoryQuery,
             category_list_cache.clone(),
         )
         .into();
 
-        let category_command_interactor = CategoryCommandInteractor::new(
+        let category_move_interactor = CategoryMoveInteractor::new(
+            conn.clone(),
+            DefaultCategoryRepository,
+            category_list_cache.clone(),
+        )
+        .into();
+
+        let category_rename_interactor = CategoryRenameInteractor::new(
             conn.clone(),
             DefaultCategoryRepository,
             category_list_cache.clone(),
@@ -221,8 +258,11 @@ impl BloggingState {
             post_paginate_interactor,
             post_search_interactor,
             post_update_interactor,
-            category_query_interactor,
-            category_command_interactor,
+            category_create_interactor,
+            category_delete_interactor,
+            category_list_interactor,
+            category_move_interactor,
+            category_rename_interactor,
             attachment_interactor,
         })
     }

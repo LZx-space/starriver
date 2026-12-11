@@ -7,9 +7,8 @@ use starriver_identity_application::use_case::{
     authentication_interactor::AuthenticationInteractor,
     security_event_interactor::SecurityEventInteractor,
     user::{
-        change_my_password_interactor::ChangeMyPasswordInteractor,
-        paginate_interactor::PaginateInteractor, register_interactor::RegisterInteractor,
-        reset_password_interactor::ResetPasswordInteractor,
+        change_my_password::ChangeMyPasswordInteractor, paginate::PaginateInteractor,
+        register::RegisterInteractor, reset_password::ResetPasswordInteractor,
     },
 };
 use starriver_identity_domain::user::{
@@ -37,10 +36,6 @@ use crate::{
 #[derive(Clone)]
 pub struct IdentityState {
     pub auth: Arc<Auth>,
-    pub email_spec: Arc<EmailSpec>,
-    pub username_spec: Arc<UsernameSpec>,
-    pub password_spec: Arc<PasswordSpec>,
-
     /////////////////////////////////////////////////////////////////////////////////////
     pub change_my_password_interactor: Arc<
         ChangeMyPasswordInteractor<
@@ -161,9 +156,6 @@ impl IdentityState {
 
         Ok(IdentityState {
             auth,
-            email_spec,
-            username_spec,
-            password_spec,
             change_my_password_interactor,
             paginate_interactor,
             register_interactor,

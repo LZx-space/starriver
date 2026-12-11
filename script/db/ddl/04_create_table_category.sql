@@ -2,7 +2,7 @@ CREATE TABLE public.category
 (
     id            uuid PRIMARY KEY         NOT NULL,
     name          character varying(10)    NOT NULL,
-    display_order bigint                   NOT NULL,
+    display_order integer                  NOT NULL,
     created_at    timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP,
     updated_at    timestamp with time zone NOT NULL DEFAULT CURRENT_TIMESTAMP
 );

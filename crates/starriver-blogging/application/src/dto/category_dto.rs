@@ -2,7 +2,7 @@ pub mod input {
     use serde::Deserialize;
     use starriver_blogging_domain::category::value_object::Position;
     use uuid::Uuid;
-    use validator::Validate;
+    use validator::{Validate, ValidationErrors};
 
     #[derive(Deserialize, Validate)]
     pub struct CreateOrRenameCategoryCmd {
@@ -24,6 +24,12 @@ pub mod input {
                 MovePositionCmd::Before { id } => Position::Before(id),
                 MovePositionCmd::After { id } => Position::After(id),
             }
+        }
+    }
+
+    impl Validate for MovePositionCmd {
+        fn validate(&self) -> Result<(), ValidationErrors> {
+            Ok(())
         }
     }
 }

@@ -110,8 +110,8 @@ where
         let business = async || {
             let Some(mut user) = self.user_repo.find_by_email(&self.conn, &email).await? else {
                 warn!(email = %email.as_str(), "account not found after code validation");
-                return Err(CtxError::NotFound(format!(
-                    "account [{}] not found",
+                return Err(CtxError::InvalidInput(format!(
+                    "bad verification code for {}",
                     email.as_str()
                 )));
             };

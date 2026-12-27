@@ -37,8 +37,7 @@ where
     let separators = ['/', '\\']; // 覆盖 Unix 和 Windows 两种分隔符
     if s.ends_with(separators) {
         return Err(serde::de::Error::custom(format!(
-            "must not end with a path separator, got: {}",
-            s
+            "must not end with a path separator, got: {s}"
         )));
     }
     Ok(s)
@@ -55,14 +54,12 @@ where
     let separators = ['/', '\\']; // 覆盖 Unix 和 Windows 两种分隔符
     if !s.starts_with(separators) {
         return Err(serde::de::Error::custom(format!(
-            "must start with a path separator, got: {}",
-            s
+            "must start with a path separator, got: {s}"
         )));
     }
     if s.ends_with(separators) {
         return Err(serde::de::Error::custom(format!(
-            "must not end with a path separator, got: {}",
-            s
+            "must not end with a path separator, got: {s}"
         )));
     }
     Ok(s)

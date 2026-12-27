@@ -1,6 +1,6 @@
 use axum::{
     Router,
-    routing::{get, post},
+    routing::{get, patch, post},
 };
 
 use crate::port_in::{attachment_handler, category_handler, post_handler, state::BloggingState};
@@ -13,9 +13,11 @@ pub fn create_router(state: BloggingState) -> Router<()> {
         )
         .route(
             "/categories/{id}",
-            get(category_handler::find)
-                .put(category_handler::update)
-                .delete(category_handler::delete),
+            patch(category_handler::rename).delete(category_handler::delete),
+        )
+        .route(
+            "/categories/{id}/position",
+            patch(category_handler::move_to),
         )
         .route(
             "/posts",

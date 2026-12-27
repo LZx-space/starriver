@@ -1,5 +1,7 @@
 use axum::{extract::State, response::IntoResponse};
-use starriver_blogging_application::dto::category_dto::input::CreateOrUpdateCategoryCmd;
+use starriver_blogging_application::dto::category_dto::input::{
+    CreateOrRenameCategoryCmd, MovePositionCmd,
+};
 use starriver_shared_infra::{
     extract::{Json, Path},
     middleware::authentication::default_impl::AuthenticatedJwtClaims,
@@ -13,37 +15,42 @@ pub async fn list(state: State<BloggingState>) -> Result<impl IntoResponse, ApiE
     Ok(Json(categories))
 }
 
-pub async fn find(
-    state: State<BloggingState>,
-    id: Path<Uuid>,
-) -> Result<impl IntoResponse, ApiError> {
-    let category = state.category_find_interactor.find(id.0).await?;
-    Ok(Json(category))
-}
-
 pub async fn create(
     state: State<BloggingState>,
     user: AuthenticatedJwtClaims,
-    cmd: Json<CreateOrUpdateCategoryCmd>,
+    Json(cmd): Json<CreateOrRenameCategoryCmd>,
 ) -> Result<impl IntoResponse, ApiError> {
     let created = state
         .category_create_interactor
-        .create(user.into(), cmd.0.name)
+        .create(user.into(), cmd.name)
         .await?;
     Ok(Json(created))
 }
 
-pub async fn update(
+pub async fn rename(
     state: State<BloggingState>,
     user: AuthenticatedJwtClaims,
     Path(id): Path<Uuid>,
-    Json(cmd): Json<CreateOrUpdateCategoryCmd>,
+    Json(cmd): Json<CreateOrRenameCategoryCmd>,
 ) -> Result<impl IntoResponse, ApiError> {
-    let updated = state
-        .category_update_interactor
-        .update(user.into(), id, cmd.name)
+    state
+        .category_rename_interactor
+        .rename(user.into(), id, cmd.name)
         .await?;
-    Ok(Json(updated))
+    Ok(Json(()))
+}
+
+pub async fn move_to(
+    state: State<BloggingState>,
+    user: AuthenticatedJwtClaims,
+    Path(id): Path<Uuid>,
+    Json(cmd): Json<MovePositionCmd>,
+) -> Result<impl IntoResponse, ApiError> {
+    state
+        .category_move_interactor
+        .move_to(user.into(), id, cmd)
+        .await?;
+    Ok(Json(()))
 }
 
 pub async fn delete(

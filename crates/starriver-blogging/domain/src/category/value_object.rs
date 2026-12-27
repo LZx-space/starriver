@@ -1,8 +1,9 @@
 use ammonia::clean;
+use uuid::Uuid;
 
 use crate::shared_error::DomainError;
 
-#[derive(Clone)]
+#[derive(Clone, PartialEq, Eq)]
 pub struct CategoryName(String);
 
 impl CategoryName {
@@ -27,4 +28,30 @@ impl CategoryName {
     pub fn into_inner(self) -> String {
         self.0
     }
+}
+
+#[derive(Clone, Default, PartialEq, Eq)]
+pub struct DisplayOrder(i32);
+
+impl DisplayOrder {
+    pub fn new(value: i32) -> Result<Self, DomainError> {
+        if value == 0 {
+            return Err(DomainError::DisplayOrderInvalid);
+        }
+        Ok(Self(value))
+    }
+
+    pub fn from_persisted(value: i32) -> Self {
+        Self(value)
+    }
+    pub fn into_inner(&self) -> i32 {
+        self.0
+    }
+}
+
+/// 插入/移动到哪个位置，用意图表达，而不是裸整数
+pub enum Position {
+    Start,
+    Before(Uuid),
+    After(Uuid),
 }

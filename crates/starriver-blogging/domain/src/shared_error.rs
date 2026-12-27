@@ -1,4 +1,5 @@
 use thiserror::Error;
+use uuid::Uuid;
 
 #[derive(Debug, Error)]
 pub enum DomainError {
@@ -25,4 +26,16 @@ pub enum DomainError {
 
     #[error("附件大小超出限制：{0}")]
     AttachmentFileSizeInvalid(i64),
+
+    #[error("分类的显式顺序违规")]
+    DisplayOrderInvalid,
+
+    #[error("分类的名称重复")]
+    CategoryNameDuplicate,
+
+    #[error("分类的不存在：{0}")]
+    CategoryNotFound(Uuid),
+
+    #[error("分类数量超过限制")]
+    CategoryLimitExceeded,
 }

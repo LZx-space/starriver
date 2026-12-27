@@ -9,6 +9,7 @@ use starriver_shared_base::{
     dto::OffsetPage,
 };
 use time::OffsetDateTime;
+use tracing::error;
 
 use crate::{
     dto::post_dto::{
@@ -69,6 +70,9 @@ where
             .find_detail(&self.conn, id)
             .await
             .map_err(|e| CtxError::internal("find post failed", e))?
-            .ok_or_else(|| CtxError::NotFound(format!("Post [{}] not found", id)))
+            .ok_or_else(|| {
+                error!(post_id = %id, "created post not found on read-back");
+                CtxError::Internal
+            })
     }
 }

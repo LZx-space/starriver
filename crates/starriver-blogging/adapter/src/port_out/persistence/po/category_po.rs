@@ -9,6 +9,7 @@ pub struct Model {
     #[sea_orm(primary_key, auto_increment = false)]
     pub id: Uuid,
     pub name: String,
+    pub display_order: i32,
     pub created_at: OffsetDateTime,
     pub updated_at: OffsetDateTime,
 }

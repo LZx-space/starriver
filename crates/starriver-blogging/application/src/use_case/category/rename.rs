@@ -1,17 +1,17 @@
 use starriver_blogging_domain::category::value_object::CategoryName;
+use starriver_shared_base::authentication::principal::DefaultUser;
 use starriver_shared_base::cache::{Cache, Invalidator};
-use starriver_shared_base::db::Connection;
-use starriver_shared_base::{authentication::principal::DefaultUser, db::Revision};
+use starriver_shared_base::db::{Connection, Revision, with_transaction};
 use tracing::info;
 use uuid::Uuid;
 
-use crate::dto::category_dto::output::{CategoryDetailDto, CategoryDto};
+use crate::dto::category_dto::output::CategoryDetailDto;
 use crate::error::CtxError;
-use crate::port::category_cache::CategoryListKey;
-use crate::port::category_repository::CategoryRepository;
+use crate::port::category_list_cache::CategoryListKey;
+use crate::port::category_list_repository::CategoryListRepository;
 use crate::port::post_cache::PostPageKey;
 
-pub struct UpdateInteractor<Conn, R, C, PPI, PII> {
+pub struct CategoryRenameInteractor<Conn, R, C, PPI, PII> {
     conn: Conn,
     repo: R,
     cache: C,
@@ -19,10 +19,10 @@ pub struct UpdateInteractor<Conn, R, C, PPI, PII> {
     post_item_cache_invalidator: PII,
 }
 
-impl<Conn, R, C, PPI, PII> UpdateInteractor<Conn, R, C, PPI, PII>
+impl<Conn, R, C, PPI, PII> CategoryRenameInteractor<Conn, R, C, PPI, PII>
 where
     Conn: Connection,
-    R: CategoryRepository<Conn>,
+    R: CategoryListRepository<Conn::Transaction>,
     C: Cache<CategoryListKey, Vec<CategoryDetailDto>>,
     PPI: Invalidator<PostPageKey>,
     PII: Invalidator<Uuid>,
@@ -43,36 +43,33 @@ where
         }
     }
 
-    pub async fn update(
+    pub async fn rename(
         &self,
         operator: DefaultUser,
         id: Uuid,
         name: String,
-    ) -> Result<CategoryDto, CtxError> {
+    ) -> Result<(), CtxError> {
         info!(
             user_id = %operator.id,
             category_id = %id,
-            "updating category"
+            "updating category name"
         );
         let name = CategoryName::new(&name)?;
+        with_transaction(&self.conn, async |tx| {
+            let mut category_list = self.repo.load(tx).await?;
+            let original = category_list.clone();
+            category_list.rename(id, name)?;
+            self.repo
+                .save(tx, Revision::new(original, category_list))
+                .await?;
+            Ok::<_, CtxError>(())
+        })
+        .await?;
 
-        let mut category = self
-            .repo
-            .find_by_id(&self.conn, id)
-            .await?
-            .ok_or_else(|| CtxError::NotFound(format!("Category [{}] not found", id)))?;
-        let original = category.clone();
-        category.update(name);
-        let updated = self
-            .repo
-            .update(&self.conn, Revision::new(original, category))
-            .await?
-            .into();
-
-        // 更新成功后，缓存需要失效
+        // 提交成功后，缓存需要失效
         self.cache.invalidate_all();
         self.post_page_cache_invalidator.invalidate_all();
         self.post_item_cache_invalidator.invalidate_all();
-        Ok(updated)
+        Ok(())
     }
 }

@@ -15,8 +15,7 @@ use crate::{
     },
 };
 
-// -----Aggregate Root User------------------------------------------------------
-/// The user aggregate. User is the aggregate root.
+/// Aggregate Root
 #[derive(Clone, Getters, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct User {

@@ -9,7 +9,7 @@ use crate::{
     shared_error::DomainError,
 };
 
-/// The post aggregate
+/// Aggregate Root
 #[derive(Clone, Getters, Dissolve)]
 #[dissolve(rename = "into_parts")]
 pub struct Post {
